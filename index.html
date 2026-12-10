@@ -6,7 +6,7 @@
 <section class="card"><h2>01 原稿と強調</h2><p>Word（.docx）から読み込み、太字も引き継げます。読み込んだ後も編集できます。</p><label for="wordFile">Wordファイルを読み込む</label><input id="wordFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><p id="wordStatus" role="status">未読み込み（.docx形式に対応）</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
 <section class="card"><h2>02 Azure Speech</h2><p>APIキーは毎回入力。ブラウザのメモリ上にのみ保持し、GitHubには保存しません。信頼できる端末で利用してください。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
-<label>強調方法</label><select id="mode"><option value="volume">音量を上げる</option><option value="pitch">音高を上げる</option><option value="none">強調なし</option></select>
+<label>強調方法</label><select id="mode"><option value="volume">音量を上げる</option><option value="pitch">音高を上げる</option><option value="none">強調なし</option></select><div class="grid"><div><label for="normalVolume">通常部分の音量（0～100）</label><input id="normalVolume" type="number" min="0" max="100" value="60"><p>音量強調では、通常部分をこの値に抑え、太字は100にします。</p></div><div><label for="pitchBoost">太字部分の音高変化（％）</label><input id="pitchBoost" type="number" min="0" max="40" value="20" step="1"><p>音高強調の初期値は+20％。不自然な場合は下げてください。</p></div></div><p id="emphasisCount" aria-live="polite"></p>
 <button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></section>
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
 <div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
@@ -19,11 +19,28 @@ E('bold').onclick=()=>{E('editor').focus();document.execCommand('bold',false,nul
 E('unbold').onclick=()=>{E('editor').innerText=E('editor').innerText};
 E('reveal').onchange=()=>E('api').type=E('reveal').checked?'text':'password';
 const escapeXml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-function buildSsml(){const w=document.createTreeWalker(E('editor'),NodeFilter.SHOW_TEXT);let n,parts=[];
-while(n=w.nextNode()){let bold=false;for(let p=n.parentElement;p&&p!==E('editor');p=p.parentElement)if(p.tagName==='B'||p.tagName==='STRONG')bold=true;
-let t=escapeXml(n.nodeValue);const mode=E('mode').value;
-parts.push(bold&&mode!=='none'?'<prosody '+(mode==='volume'?'volume="+20%"':'pitch="+8%"')+'>'+t+'</prosody>':t)}
-return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>'}
+function buildSsml(){
+ const editor=E('editor'),mode=E('mode').value;
+ const normalVolume=Math.max(0,Math.min(100,Number(E('normalVolume').value)||60));
+ const pitchBoost=Math.max(0,Math.min(40,Number(E('pitchBoost').value)||0));
+ const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+ let node,parts=[],boldCharCount=0,segments=0;
+ while(node=walker.nextNode()){
+   const text=node.nodeValue;if(!text)continue;
+   let bold=false;
+   for(let p=node.parentElement;p&&p!==editor;p=p.parentElement)
+     if(p.tagName==='B'||p.tagName==='STRONG'||p.style.fontWeight==='bold'||parseInt(p.style.fontWeight,10)>=600)bold=true;
+   if(bold&&text.trim()){boldCharCount+=text.trim().length;segments++;}
+   const xmlText=escapeXml(text);
+   if(mode==='volume'){
+     parts.push('<prosody volume="'+(bold?'100':normalVolume)+'">'+xmlText+'</prosody>');
+   }else if(mode==='pitch'&&bold){
+     parts.push('<prosody pitch="+'+pitchBoost+'%">'+xmlText+'</prosody>');
+   }else parts.push(xmlText);
+ }
+ E('emphasisCount').textContent='太字の文字数: '+boldCharCount+'文字（テキスト区間 '+segments+'個）。'+(boldCharCount?'強調の指定を検出しました。':'太字が検出されません。Wordの読み込み結果を確認してください。');
+ return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>';
+}
 E('generate').onclick=()=>{if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
 if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
 E('generate').disabled=true;E('notice').textContent='合成中';
