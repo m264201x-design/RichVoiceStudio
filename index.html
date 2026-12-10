@@ -3,7 +3,7 @@
 <title>RichVoiceStudio</title><style>
 *{box-sizing:border-box}body{margin:0;background:#faf7f3;color:#352b25;font:15px system-ui,"Yu Gothic",sans-serif}header{background:white;border-bottom:1px solid #e7ddd4;padding:24px}main{max-width:980px;margin:28px auto;padding:0 18px;display:grid;gap:18px}.logo{font-size:25px;font-weight:800}.logo span{color:#d66b2c}.card{border:1px solid #e8ded4;background:#fff;border-radius:15px;padding:22px}h2{font-size:18px;margin:0 0 12px}p{color:#766d66;font-size:13px;line-height:1.7}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.editor{padding:14px;border:1px solid #d8ccc2;border-radius:9px;min-height:140px;line-height:1.9;white-space:pre-wrap}strong,b{background:#ffe0c2}button{background:white;border:1px solid #dccfc3;padding:9px 12px;border-radius:8px;cursor:pointer;margin:6px 5px 6px 0}button.primary{background:#d66b2c;color:#fff;border-color:#d66b2c}input:not([type=file]),select{padding:10px;width:100%;border:1px solid #d8ccc2;border-radius:8px}label{display:block;font-weight:600;margin:12px 0 5px}audio{width:100%}canvas{width:100%;height:110px;background:#faf4ed;border-radius:8px;cursor:crosshair}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #e9e0d8;text-align:left}.scroller{overflow-x:auto}#notice{color:#9d4d24}@media(max-width:680px){.grid{grid-template-columns:1fr}}</style></head>
 <body><header><div class="logo">Rich<span>Voice</span>Studio</div><p>講義音声の強調とタイミングを記録する研究用Webアプリ（試作版）</p></header><main>
-<section class="card"><h2>01 原稿と強調</h2><p>原稿を入力し、強調する語句を選択して太字ボタンを押してください。</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
+<section class="card"><h2>01 原稿と強調</h2><p>Word（.docx）から読み込み、太字も引き継げます。読み込んだ後も編集できます。</p><label for="wordFile">Wordファイルを読み込む</label><input id="wordFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><p id="wordStatus" role="status">未読み込み（.docx形式に対応）</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
 <section class="card"><h2>02 Azure Speech</h2><p>APIキーは毎回入力。ブラウザのメモリ上にのみ保持し、GitHubには保存しません。信頼できる端末で利用してください。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
 <label>強調方法</label><select id="mode"><option value="volume">音量を上げる</option><option value="pitch">音高を上げる</option><option value="none">強調なし</option></select>
@@ -59,4 +59,37 @@ let actions=document.createElement('td'),b=document.createElement('button');b.te
 E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
 const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
 render();
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.9.1/mammoth.browser.min.js"></script>
+<script>
+const wordFile=document.getElementById('wordFile'),wordStatus=document.getElementById('wordStatus');
+wordFile.addEventListener('change',async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ if(!file.name.toLowerCase().endsWith('.docx')){wordStatus.textContent='形式が対応していません。Wordで .docx として保存してください。';return}
+ if(!window.mammoth){wordStatus.textContent='Word読み込みライブラリが使えません。インターネット接続を確認してください。';return}
+ wordStatus.textContent='読み込み中…';
+ try{
+  const result=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()});
+  const doc=new DOMParser().parseFromString(result.value,'text/html');
+  const dest=document.createDocumentFragment();
+  // Only transfer text, paragraph boundaries and bold, not arbitrary HTML from a file.
+  function renderNode(node,parent){
+   if(node.nodeType===Node.TEXT_NODE){parent.append(document.createTextNode(node.textContent));return}
+   if(node.nodeType!==Node.ELEMENT_NODE)return;
+   const tag=node.tagName.toLowerCase();
+   if(['script','style','iframe','img','object','svg'].includes(tag))return;
+   if(tag==='br'){parent.append(document.createElement('br'));return}
+   const wrap=['b','strong'].includes(tag)?document.createElement('strong'):null;
+   const target=wrap||parent;
+   if(wrap)parent.append(wrap);
+   for(const child of node.childNodes)renderNode(child,target);
+   if(['p','div','h1','h2','h3','h4','li','tr'].includes(tag))parent.append(document.createElement('br'));
+  }
+  for(const node of doc.body.childNodes)renderNode(node,dest);
+  const editor=document.getElementById('editor');
+  editor.replaceChildren(dest);
+  const boldCount=editor.querySelectorAll('strong').length;
+  wordStatus.textContent=file.name+' を読み込みました（太字 '+boldCount+' 箇所）。';
+  if(result.messages?.length)wordStatus.textContent+=' ※一部のWord書式は反映されません。';
+ }catch(err){wordStatus.textContent='読み込みに失敗しました: '+err.message}
+});
 </script></body></html>
