@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RichVoiceStudio</title><style>
+*{box-sizing:border-box}body{margin:0;background:#faf7f3;color:#352b25;font:15px system-ui,"Yu Gothic",sans-serif}header{background:white;border-bottom:1px solid #e7ddd4;padding:24px}main{max-width:980px;margin:28px auto;padding:0 18px;display:grid;gap:18px}.logo{font-size:25px;font-weight:800}.logo span{color:#d66b2c}.card{border:1px solid #e8ded4;background:#fff;border-radius:15px;padding:22px}h2{font-size:18px;margin:0 0 12px}p{color:#766d66;font-size:13px;line-height:1.7}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.editor{padding:14px;border:1px solid #d8ccc2;border-radius:9px;min-height:140px;line-height:1.9;white-space:pre-wrap}strong,b{background:#ffe0c2}button{background:white;border:1px solid #dccfc3;padding:9px 12px;border-radius:8px;cursor:pointer;margin:6px 5px 6px 0}button.primary{background:#d66b2c;color:#fff;border-color:#d66b2c}input:not([type=file]),select{padding:10px;width:100%;border:1px solid #d8ccc2;border-radius:8px}label{display:block;font-weight:600;margin:12px 0 5px}audio{width:100%}canvas{width:100%;height:110px;background:#faf4ed;border-radius:8px;cursor:crosshair}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #e9e0d8;text-align:left}.scroller{overflow-x:auto}#notice{color:#9d4d24}@media(max-width:680px){.grid{grid-template-columns:1fr}}</style></head>
+<body><header><div class="logo">Rich<span>Voice</span>Studio</div><p>講義音声の強調とタイミングを記録する研究用Webアプリ（試作版）</p></header><main>
+<section class="card"><h2>01 原稿と強調</h2><p>原稿を入力し、強調する語句を選択して太字ボタンを押してください。</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
+<section class="card"><h2>02 Azure Speech</h2><p>APIキーは毎回入力。ブラウザのメモリ上にのみ保持し、GitHubには保存しません。信頼できる端末で利用してください。</p>
+<div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
+<label>強調方法</label><select id="mode"><option value="volume">音量を上げる</option><option value="pitch">音高を上げる</option><option value="none">強調なし</option></select>
+<button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></section>
+<section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
+<div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
+<div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button></div></div></section>
+<section class="card"><h2>04 強調箇所の時刻を記録</h2><p>双方の再生位置を開始・終了として記録します。自動同期補正は今後実装予定です。</p><label>強調箇所の名前</label><input id="phrase" placeholder="赤玉土"><button class="primary" id="add">追加</button><button id="export">CSV保存</button><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</main>
+<script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script>
+const E=id=>document.getElementById(id), marks=[],audioData={};
+E('bold').onclick=()=>{E('editor').focus();document.execCommand('bold',false,null)};
+E('unbold').onclick=()=>{E('editor').innerText=E('editor').innerText};
+E('reveal').onchange=()=>E('api').type=E('reveal').checked?'text':'password';
+const escapeXml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+function buildSsml(){const w=document.createTreeWalker(E('editor'),NodeFilter.SHOW_TEXT);let n,parts=[];
+while(n=w.nextNode()){let bold=false;for(let p=n.parentElement;p&&p!==E('editor');p=p.parentElement)if(p.tagName==='B'||p.tagName==='STRONG')bold=true;
+let t=escapeXml(n.nodeValue);const mode=E('mode').value;
+parts.push(bold&&mode!=='none'?'<prosody '+(mode==='volume'?'volume="+20%"':'pitch="+8%"')+'>'+t+'</prosody>':t)}
+return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>'}
+E('generate').onclick=()=>{if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
+if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
+E('generate').disabled=true;E('notice').textContent='合成中';
+try{const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
+config.speechSynthesisOutputFormat=SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
+const synth=new SpeechSDK.SpeechSynthesizer(config,null);
+synth.speakSsmlAsync(buildSsml(),r=>{E('generate').disabled=false;synth.close();
+if(r.reason===SpeechSDK.ResultReason.SynthesizingAudioCompleted){loadAudio('synth',new Blob([r.audioData],{type:'audio/wav'}));E('notice').textContent='合成完了'}
+else E('notice').textContent='合成に失敗しました'},
+e=>{E('generate').disabled=false;E('notice').textContent=String(e);synth.close()})}
+catch(e){E('generate').disabled=false;E('notice').textContent=String(e)}};
+async function loadAudio(id,file){if(audioData[id]?.url)URL.revokeObjectURL(audioData[id].url);
+const url=URL.createObjectURL(file);E(id).src=url;const ctx=new (window.AudioContext||window.webkitAudioContext)();
+try{const decoded=await ctx.decodeAudioData(await file.arrayBuffer()),raw=decoded.getChannelData(0),peaks=[];
+for(let i=0;i<650;i++){let a=Math.floor(i*raw.length/650),b=Math.max(a+1,Math.floor((i+1)*raw.length/650)),v=0;
+for(let j=a;j<b;j+=Math.max(1,Math.floor((b-a)/80)))v=Math.max(v,Math.abs(raw[j]));peaks.push(v)}
+audioData[id]={url,peaks};draw(id)}catch(e){console.warn(e)}finally{await ctx.close()}}
+function draw(id){const cv=E(id+'Wave'),c=cv.getContext('2d'),d=audioData[id];c.clearRect(0,0,650,110);if(!d)return;
+const max=Math.max(.02,...d.peaks);c.fillStyle='#d67d43';d.peaks.forEach((p,i)=>{let h=p/max*100;c.fillRect(i,55-h/2,1,Math.max(1,h))});
+if(E(id).duration){c.fillStyle='#43302b';c.fillRect(E(id).currentTime/E(id).duration*650,0,2,110)}}
+const fmt=t=>Number.isFinite(t)?String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0'):'00:00';
+for(const id of ['human','synth']){E(id+'File').onchange=e=>{if(e.target.files[0])loadAudio(id,e.target.files[0])};
+E(id+'Wave').onclick=e=>{if(E(id).duration){let r=e.target.getBoundingClientRect();E(id).currentTime=(e.clientX-r.left)/r.width*E(id).duration}};
+E(id).ontimeupdate=()=>{E(id+'Time').textContent=fmt(E(id).currentTime)+' / '+fmt(E(id).duration);draw(id)};
+E(id+'Back').onclick=()=>E(id).currentTime=Math.max(0,E(id).currentTime-10);E(id+'Reset').onclick=()=>E(id).currentTime=0}
+E('add').onclick=()=>{if(!E('phrase').value.trim())return;marks.push({name:E('phrase').value.trim(),humanStart:null,humanEnd:null,synthStart:null,synthEnd:null});E('phrase').value='';render()};
+function render(){E('rows').replaceChildren();marks.forEach((m,i)=>{let tr=document.createElement('tr'),name=document.createElement('td');name.textContent=m.name;tr.append(name);
+for(let id of ['human','synth']){let cell=document.createElement('td');let txt=document.createElement('div');txt.textContent=[m[id+'Start'],m[id+'End']].map(v=>v===null?'—':fmt(v)).join(' / ');cell.append(txt);
+for(let point of ['Start','End']){let b=document.createElement('button');b.textContent=point==='Start'?'開始':'終了';b.onclick=()=>{if(!E(id).duration)return alert('音声を読み込んでください');m[id+point]=+E(id).currentTime.toFixed(2);render()};cell.append(b)}tr.append(cell)}
+let dif=document.createElement('td'),ds=['Start','End'].map(p=>m['human'+p]===null||m['synth'+p]===null?null:+(m['synth'+p]-m['human'+p]).toFixed(2));
+dif.textContent=ds.map(x=>x===null?'—':x+'秒').join(' / ');if(ds.every(x=>x!==null))dif.textContent+=ds.every(x=>Math.abs(x)<=1)?' (範囲内)':' (要調整)';tr.append(dif);
+let actions=document.createElement('td'),b=document.createElement('button');b.textContent='削除';b.onclick=()=>{marks.splice(i,1);render()};actions.append(b);tr.append(actions);E('rows').append(tr)})}
+E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
+const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
+render();
+</script></body></html>
