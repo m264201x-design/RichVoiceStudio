@@ -6,52 +6,108 @@
 <section class="card"><h2>01 原稿と強調</h2><p>Word（.docx）から読み込み、太字も引き継げます。読み込んだ後も編集できます。</p><label for="wordFile">Wordファイルを読み込む</label><input id="wordFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><p id="wordStatus" role="status">未読み込み（.docx形式に対応）</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
 <section class="card"><h2>02 Azure Speech</h2><p>APIキーは毎回入力。ブラウザのメモリ上にのみ保持し、GitHubには保存しません。信頼できる端末で利用してください。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
-<label>強調方法</label><select id="mode"><option value="volume">音量を上げる</option><option value="pitch">音高を上げる</option><option value="none">強調なし</option></select><div class="grid"><div><label for="normalVolume">通常部分の音量（0～100）</label><input id="normalVolume" type="number" min="0" max="100" value="60"><p>音量強調では、通常部分をこの値に抑え、太字は100にします。</p></div><div><label for="pitchBoost">太字部分の音高変化（％）</label><input id="pitchBoost" type="number" min="0" max="40" value="20" step="1"><p>音高強調の初期値は+20％。不自然な場合は下げてください。</p></div></div><p id="emphasisCount" aria-live="polite"></p>
+<label for="mode">強調方法</label><select id="mode"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調（Azure）</option><option value="none">強調なし</option></select>
+<div id="loudOptions"><label for="strategy">ラウドネスの調整方式</label><select id="strategy"><option value="relative">相対強調</option><option value="unified">ラウドネス統一</option></select>
+<div id="relativeOptions"><label for="difference">太字と通常部分の差（LU）</label><input id="difference" type="number" min="0" max="30" value="20" step="1"></div>
+<div id="unifiedOptions" style="display:none" class="grid"><div><label for="normalTarget">通常部分の目標ラウドネス（LUFS）</label><input id="normalTarget" type="number" min="-50" max="-5" value="-25"></div><div><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"></div></div>
+<label for="fade">切り替え時間（ミリ秒）</label><input id="fade" type="number" min="5" max="120" value="40" step="5">
+<p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
+<div id="pitchOptions" style="display:none"><label for="pitchBoost">太字部分の音高変化（％）</label><input id="pitchBoost" type="number" min="0" max="40" value="8" step="1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
+<p id="emphasisCount" aria-live="polite"></p>
 <button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></section>
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
 <div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
 <div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button></div></div></section>
 <section class="card"><h2>04 強調箇所の時刻を記録</h2><p>双方の再生位置を開始・終了として記録します。自動同期補正は今後実装予定です。</p><label>強調箇所の名前</label><input id="phrase" placeholder="赤玉土"><button class="primary" id="add">追加</button><button id="export">CSV保存</button><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
-<script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script>
+<script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
 E('bold').onclick=()=>{E('editor').focus();document.execCommand('bold',false,null)};
 E('unbold').onclick=()=>{E('editor').innerText=E('editor').innerText};
 E('reveal').onchange=()=>E('api').type=E('reveal').checked?'text':'password';
 const escapeXml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-function buildSsml(){
- const editor=E('editor'),mode=E('mode').value;
- const normalVolume=Math.max(0,Math.min(100,Number(E('normalVolume').value)||60));
- const pitchBoost=Math.max(0,Math.min(40,Number(E('pitchBoost').value)||0));
- const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
- let node,parts=[],boldCharCount=0,segments=0;
- while(node=walker.nextNode()){
-   const text=node.nodeValue;if(!text)continue;
-   let bold=false;
-   for(let p=node.parentElement;p&&p!==editor;p=p.parentElement)
-     if(p.tagName==='B'||p.tagName==='STRONG'||p.style.fontWeight==='bold'||parseInt(p.style.fontWeight,10)>=600)bold=true;
-   if(bold&&text.trim()){boldCharCount+=text.trim().length;segments++;}
-   const xmlText=escapeXml(text);
-   if(mode==='volume'){
-     parts.push('<prosody volume="'+(bold?'100':normalVolume)+'">'+xmlText+'</prosody>');
-   }else if(mode==='pitch'&&bold){
-     parts.push('<prosody pitch="+'+pitchBoost+'%">'+xmlText+'</prosody>');
-   }else parts.push(xmlText);
+function readEmphasis(){
+ const walker=document.createTreeWalker(E('editor'),NodeFilter.SHOW_TEXT),segments=[];
+ let n;
+ while(n=walker.nextNode()){
+  if(!n.nodeValue)continue;
+  let bold=false;
+  for(let p=n.parentElement;p&&p!==E('editor');p=p.parentElement)
+   if(p.tagName==='B'||p.tagName==='STRONG'||p.style.fontWeight==='bold'||parseInt(p.style.fontWeight,10)>=600)bold=true;
+  if(segments.length&&segments[segments.length-1].bold===bold)segments[segments.length-1].text+=n.nodeValue;
+  else segments.push({text:n.nodeValue,bold});
  }
- E('emphasisCount').textContent='太字の文字数: '+boldCharCount+'文字（テキスト区間 '+segments+'個）。'+(boldCharCount?'強調の指定を検出しました。':'太字が検出されません。Wordの読み込み結果を確認してください。');
- return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>';
+ return segments;
 }
-E('generate').onclick=()=>{if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
-if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
-E('generate').disabled=true;E('notice').textContent='合成中';
-try{const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
-config.speechSynthesisOutputFormat=SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
-const synth=new SpeechSDK.SpeechSynthesizer(config,null);
-synth.speakSsmlAsync(buildSsml(),r=>{E('generate').disabled=false;synth.close();
-if(r.reason===SpeechSDK.ResultReason.SynthesizingAudioCompleted){loadAudio('synth',new Blob([r.audioData],{type:'audio/wav'}));E('notice').textContent='合成完了'}
-else E('notice').textContent='合成に失敗しました'},
-e=>{E('generate').disabled=false;E('notice').textContent=String(e);synth.close()})}
-catch(e){E('generate').disabled=false;E('notice').textContent=String(e)}};
+function buildSsml(segments,mode){
+ let index=0,parts=[],bolds=0;
+ for(const seg of segments){
+  const txt=escapeXml(seg.text);
+  if(seg.bold&&seg.text.trim()){
+   const k=index++;
+   bolds++;
+   const content=mode==='pitch'?'<prosody pitch="+'+Number(E('pitchBoost').value||8)+'%">'+txt+'</prosody>':txt;
+   parts.push('<bookmark mark="begin_'+k+'"/>'+content+'<bookmark mark="end_'+k+'"/>');
+  }else parts.push(txt);
+ }
+ E('emphasisCount').textContent='太字の強調箇所：'+bolds+'か所（Azureの時刻マーカーを使用）';
+ return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>',count:bolds};
+}
+E('mode').onchange=()=>{
+ E('loudOptions').style.display=E('mode').value==='volume'?'block':'none';
+ E('pitchOptions').style.display=E('mode').value==='pitch'?'block':'none';
+};
+E('strategy').onchange=()=>{
+ E('relativeOptions').style.display=E('strategy').value==='relative'?'block':'none';
+ E('unifiedOptions').style.display=E('strategy').value==='unified'?'grid':'none';
+};
+E('generate').onclick=()=>{
+ if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
+ if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
+ const mode=E('mode').value,segments=readEmphasis(),ssml=buildSsml(segments,mode);
+ if(mode==='volume'&&!window.RichLoudness){E('notice').textContent='音声処理ライブラリを読み込めませんでした';return}
+ E('generate').disabled=true;E('notice').textContent='合成中…';
+ try{
+  const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
+  config.speechSynthesisOutputFormat=SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
+  const synth=new SpeechSDK.SpeechSynthesizer(config,null),offsets={};
+  synth.bookmarkReached=(sender,e)=>{
+   if(e.text)offsets[e.text]=e.audioOffset/10000000;
+  };
+  synth.speakSsmlAsync(ssml.xml,async r=>{
+   synth.close();
+   if(r.reason!==SpeechSDK.ResultReason.SynthesizingAudioCompleted){
+    E('notice').textContent='合成に失敗しました: '+(r.errorDetails||'');E('generate').disabled=false;return;
+   }
+   try{
+    const audio=new Blob([r.audioData],{type:'audio/wav'});
+    if(mode!=='volume'||ssml.count===0){
+     await loadAudio('synth',audio);E('notice').textContent=ssml.count===0?'合成完了（太字がないため強調なし）':'合成完了';return;
+    }
+    const intervals=[];
+    for(let i=0;i<ssml.count;i++){
+     const start=offsets['begin_'+i],end=offsets['end_'+i];
+     if(!Number.isFinite(start)||!Number.isFinite(end))throw Error('強調区間の時刻が取得できませんでした（'+(i+1)+'か所目）');
+     intervals.push({start,end});
+    }
+    E('notice').textContent='ラウドネスを加工中…';
+    const context=new (window.AudioContext||window.webkitAudioContext)();
+    const buffer=await context.decodeAudioData(await audio.arrayBuffer());
+    await context.close();
+    const opts={strategy:E('strategy').value,
+     difference:Number(E('difference').value),
+     normalTarget:Number(E('normalTarget').value),
+     boldTarget:Number(E('boldTarget').value),
+     fade:Number(E('fade').value)};
+    const result=RichLoudness.process(buffer,intervals,opts);
+    await loadAudio('synth',result.audio);
+    const reduction=-result.peakReductionDb;
+    E('notice').textContent='ラウドネス加工完了：'+result.boldCount+'か所。'+(reduction>0.05?'ピーク補正 '+reduction.toFixed(1)+' dB（指定LUFSには届かない場合があります）':'ピーク補正不要');
+   }catch(err){E('notice').textContent='加工エラー：'+String(err.message||err)+'。未加工音声を表示します。';await loadAudio('synth',new Blob([r.audioData],{type:'audio/wav'}))}
+   finally{E('generate').disabled=false}
+  },e=>{synth.close();E('generate').disabled=false;E('notice').textContent='合成エラー: '+String(e)});
+ }catch(e){E('generate').disabled=false;E('notice').textContent='設定エラー: '+String(e)}
+};
 async function loadAudio(id,file){if(audioData[id]?.url)URL.revokeObjectURL(audioData[id].url);
 const url=URL.createObjectURL(file);E(id).src=url;const ctx=new (window.AudioContext||window.webkitAudioContext)();
 try{const decoded=await ctx.decodeAudioData(await file.arrayBuffer()),raw=decoded.getChannelData(0),peaks=[];
