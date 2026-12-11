@@ -17,7 +17,7 @@
   <div><label for="sentencePause">文末の間（ミリ秒）</label><input id="sentencePause" type="number" min="0" max="1000" step="10" value="250"><p>「。」「！」「？」の後に入れます。</p></div>
   <div><label for="wordPause">強調語句の前後の間（ミリ秒）</label><input id="wordPause" type="number" min="0" max="200" step="5" value="15"><p>強調なし条件でも同じ間を使います。初期値はほぼ気にならない15msです。</p></div>
 </div>
-<details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
+<div style="margin-top:12px"><label><input id="autoReading" type="checkbox" checked> 読み間違えやすい語を自動補正</label><p>単独の「間」を「あいだ」と読みます。「時間」「人間」などの熟語は変更しません。原稿の表記は変わりません。</p></div><details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
 <div class="grid"><div><label for="pronunciationWord">原稿の語句</label><input id="pronunciationWord" type="text" placeholder="消滅時効"></div><div><label for="pronunciationReading">読み方（ひらがな・カタカナなど）</label><input id="pronunciationReading" type="text" placeholder="しょうめつじこう"></div></div>
 <button id="addReading">読み方を登録</button><span id="readingStatus" style="font-size:13px"></span>
@@ -89,12 +89,25 @@ function readEmphasis(){
 function positivePause(id,max){
  return Math.max(0,Math.min(max,Number(E(id).value)||0));
 }
-function markedText(text){
+const AUTO_READINGS=[{word:'間',reading:'あいだ'}];
+const isKanji=c=>Boolean(c)&&/[\u3400-\u9fff\uf900-\ufaff々〆ヶ]/u.test(c);
+function automaticReading(full,pos){
+ if(!E('autoReading').checked)return null;
+ for(const rule of AUTO_READINGS){
+  if(!full.startsWith(rule.word,pos))continue;
+  const before=full[pos-1]||'',after=full[pos+rule.word.length]||'';
+  if(isKanji(before)||isKanji(after))continue;
+  return rule;
+ }
+ return null;
+}
+function markedText(text,fullText,baseOffset){
  // Match longer dictionary entries first, without mutating text in the editing area.
  let output='',i=0;
  while(i<text.length){
   let rule=null;
   for(const r of readings){if(r.word&&text.startsWith(r.word,i)){rule=r;break}}
+  if(!rule)rule=automaticReading(fullText,baseOffset+i);
   if(rule){
    output+='<sub alias="'+escapeXml(rule.reading)+'">'+escapeXml(rule.word)+'</sub>';
    i+=rule.word.length;continue;
@@ -107,10 +120,12 @@ function markedText(text){
  return output;
 }
 function buildSsml(segments,mode){
- let index=0,parts=[],bolds=0;
+ let index=0,parts=[],bolds=0,baseOffset=0;
+ const fullText=segments.map(s=>s.text).join('');
  const wPause=positivePause('wordPause',200);
  for(const seg of segments){
-  const content=markedText(seg.text);
+  const content=markedText(seg.text,fullText,baseOffset);
+  baseOffset+=seg.text.length;
   if(seg.bold&&seg.text.trim()){
    const k=index++;bolds++;
    // All conditions receive the same short boundary pauses; emphasis alone differs.
