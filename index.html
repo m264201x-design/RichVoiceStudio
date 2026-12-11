@@ -26,10 +26,7 @@
 <label for="fade">切り替え時間（ミリ秒）</label><input id="fade" type="number" min="5" max="120" value="40" step="5">
 <p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchBoost">太字部分の音高変化（％）</label><input id="pitchBoost" type="number" min="0" max="40" value="8" step="1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
-<div class="grid">
-  <div><label for="sentencePause">文末の間（ミリ秒）</label><input id="sentencePause" type="number" min="0" max="1000" step="10" value="250"><p>「。」「！」「？」の後に入れます。</p></div>
-  <div><label for="wordPause">強調語句の前後の間（ミリ秒）</label><input id="wordPause" type="number" min="0" max="200" step="5" value="15"><p>強調なし条件でも同じ間を使います。初期値はほぼ気にならない15msです。</p></div>
-</div>
+<div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="50"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は50msで、強調なし条件でも同じ設定を使います。</p></div>
 <div style="margin-top:12px"><label><input id="autoReading" type="checkbox" checked> 読み間違えやすい語を自動補正</label><p>単独の「間」を「あいだ」と読みます。「時間」「人間」などの熟語は変更しません。原稿の表記は変わりません。</p></div><details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
 <div class="grid"><div><label for="pronunciationWord">原稿の語句</label><input id="pronunciationWord" type="text" placeholder="消滅時効"></div><div><label for="pronunciationReading">読み方（ひらがな・カタカナなど）</label><input id="pronunciationReading" type="text" placeholder="しょうめつじこう"></div></div>
@@ -271,7 +268,7 @@ function markedText(text,fullText,baseOffset){
   const c=text[i++];
   if(c==='\n'){output+='<break time="320ms"/>';continue}
   output+=escapeXml(c);
-  if('。！？'.includes(c)){const delay=positivePause('sentencePause',1000);if(delay)output+='<break time="'+delay+'ms"/>'}
+  if('。！？'.includes(c)){const delay=positivePause('pauseDuration',1000);if(delay)output+='<break time="'+delay+'ms"/>'}
  }
  return output;
 }
@@ -301,7 +298,7 @@ function buildSsml(segments,mode){
   if(last&&last.bold===chunk.bold)last.chunks.push(chunk);
   else runs.push({bold:chunk.bold,chunks:[chunk]});
  }
- const wPause=positivePause('wordPause',200);
+ const wPause=positivePause('pauseDuration',1000);
  let boldCount=0;const parts=[];
  for(const run of runs){
   const content=run.chunks.map(c=>c.reading
@@ -408,7 +405,7 @@ let actions=document.createElement('td'),b=document.createElement('button');b.te
 E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
 const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
 
-const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchBoost','sentencePause','wordPause','autoReading','geminiModel','wavFilename'];
+const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchBoost','pauseDuration','autoReading','geminiModel','wavFilename'];
 function projectValue(id){
  const el=E(id);return el.type==='checkbox'?el.checked:el.value;
 }
@@ -453,6 +450,11 @@ E('projectInput').onchange=async e=>{
   const project=JSON.parse(await file.text());
   if(project.application!=='RichVoiceStudio'||project.version!==1||typeof project.editorHtml!=='string'||!project.settings||typeof project.settings!=='object')throw Error('対応するRichVoiceStudioプロジェクトではありません');
   E('editor').innerHTML=safeEditorMarkup(project.editorHtml);
+  // Compatibility with project files saved before the unified pause control.
+  if(!('pauseDuration' in project.settings)){
+   const legacy=project.settings.wordPause ?? project.settings.sentencePause;
+   if(legacy!==undefined)project.settings.pauseDuration=legacy;
+  }
   for(const id of PROJECT_FIELDS){
    if(!(id in project.settings))continue;
    const el=E(id);if(el.type==='checkbox')el.checked=Boolean(project.settings[id]);
