@@ -39,11 +39,31 @@
 <button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></section>
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
 <div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
-<div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button></div></div></section>
+<div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button><label for="wavFilename">WAVファイル名</label><input id="wavFilename" type="text" value="RichVoiceStudio_ラウドネス" maxlength="150" placeholder="保存するファイル名（拡張子不要）"><button type="button" class="primary" id="downloadWav" disabled>WAVをダウンロード</button><p id="wavNotice" role="status">合成音声を生成すると保存できます。</p></div></div></section>
 <section class="card"><h2>04 強調箇所の時刻を記録</h2><p>双方の再生位置を開始・終了として記録します。自動同期補正は今後実装予定です。</p><label>強調箇所の名前</label><input id="phrase" placeholder="赤玉土"><button class="primary" id="add">追加</button><button id="export">CSV保存</button><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
 <script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
+let generatedWav=null;
+const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',none:'RichVoiceStudio_強調なし'};
+function setGeneratedWav(blob,mode){
+ generatedWav=blob;
+ E('downloadWav').disabled=!blob;
+ if(blob){E('wavNotice').textContent='生成したWAVを保存できます。';E('wavFilename').value=wavNames[mode]||'RichVoiceStudio';}
+ else E('wavNotice').textContent='合成音声を生成すると保存できます。';
+}
+E('downloadWav').onclick=()=>{
+ if(!generatedWav)return;
+ let name=E('wavFilename').value.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/[.\s]+$/g,'');
+ name=name.replace(/\.wav$/i,'').trim();
+ if(!name)name='RichVoiceStudio';
+ const url=URL.createObjectURL(generatedWav);
+ const a=document.createElement('a');a.href=url;a.download=name+'.wav';
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+ E('wavNotice').textContent='保存ファイル名：'+name+'.wav';
+};
+
 E('bold').onclick=()=>{E('editor').focus();document.execCommand('bold',false,null)};
 E('unbold').onclick=()=>{E('editor').innerText=E('editor').innerText};
 E('reveal').onchange=()=>E('api').type=E('reveal').checked?'text':'password';
@@ -271,6 +291,7 @@ E('generate').onclick=()=>{
  if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
  const mode=E('mode').value,segments=readEmphasis(),ssml=buildSsml(segments,mode);
  if(mode==='volume'&&!window.RichLoudness){E('notice').textContent='音声処理ライブラリを読み込めませんでした';return}
+ setGeneratedWav(null,mode);
  E('generate').disabled=true;E('notice').textContent='合成中…';
  try{
   const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
@@ -287,7 +308,7 @@ E('generate').onclick=()=>{
    try{
     const audio=new Blob([r.audioData],{type:'audio/wav'});
     if(mode!=='volume'||ssml.count===0){
-     await loadAudio('synth',audio);E('notice').textContent=ssml.count===0?'合成完了（太字がないため強調なし）':'合成完了';return;
+     await loadAudio('synth',audio);setGeneratedWav(audio,mode);E('notice').textContent=ssml.count===0?'合成完了（太字がないため強調なし）':'合成完了';return;
     }
     const intervals=[];
     for(let i=0;i<ssml.count;i++){
@@ -306,6 +327,7 @@ E('generate').onclick=()=>{
      fade:Number(E('fade').value)};
     const result=RichLoudness.process(buffer,intervals,opts);
     await loadAudio('synth',result.audio);
+    setGeneratedWav(result.audio,mode);
     const reduction=-result.peakReductionDb;
     E('notice').textContent='ラウドネス加工完了：'+result.boldCount+'か所。'+(reduction>0.05?'ピーク補正 '+reduction.toFixed(1)+' dB（指定LUFSには届かない場合があります）':'ピーク補正不要');
    }catch(err){E('notice').textContent='加工エラー：'+String(err.message||err)+'。未加工音声を表示します。';await loadAudio('synth',new Blob([r.audioData],{type:'audio/wav'}))}
@@ -323,7 +345,7 @@ function draw(id){const cv=E(id+'Wave'),c=cv.getContext('2d'),d=audioData[id];c.
 const max=Math.max(.02,...d.peaks);c.fillStyle='#d67d43';d.peaks.forEach((p,i)=>{let h=p/max*100;c.fillRect(i,55-h/2,1,Math.max(1,h))});
 if(E(id).duration){c.fillStyle='#43302b';c.fillRect(E(id).currentTime/E(id).duration*650,0,2,110)}}
 const fmt=t=>Number.isFinite(t)?String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0'):'00:00';
-for(const id of ['human','synth']){E(id+'File').onchange=e=>{if(e.target.files[0])loadAudio(id,e.target.files[0])};
+for(const id of ['human','synth']){E(id+'File').onchange=e=>{if(e.target.files[0]){if(id==='synth')setGeneratedWav(null,E('mode').value);loadAudio(id,e.target.files[0])}};
 E(id+'Wave').onclick=e=>{if(E(id).duration){let r=e.target.getBoundingClientRect();E(id).currentTime=(e.clientX-r.left)/r.width*E(id).duration}};
 E(id).ontimeupdate=()=>{E(id+'Time').textContent=fmt(E(id).currentTime)+' / '+fmt(E(id).duration);draw(id)};
 E(id+'Back').onclick=()=>E(id).currentTime=Math.max(0,E(id).currentTime-10);E(id+'Reset').onclick=()=>E(id).currentTime=0}
