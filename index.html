@@ -13,6 +13,16 @@
 <label for="fade">切り替え時間（ミリ秒）</label><input id="fade" type="number" min="5" max="120" value="40" step="5">
 <p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchBoost">太字部分の音高変化（％）</label><input id="pitchBoost" type="number" min="0" max="40" value="8" step="1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
+<div class="grid">
+  <div><label for="sentencePause">文末の間（ミリ秒）</label><input id="sentencePause" type="number" min="0" max="1000" step="10" value="250"><p>「。」「！」「？」の後に入れます。</p></div>
+  <div><label for="wordPause">強調語句の前後の間（ミリ秒）</label><input id="wordPause" type="number" min="0" max="200" step="5" value="15"><p>強調なし条件でも同じ間を使います。初期値はほぼ気にならない15msです。</p></div>
+</div>
+<details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
+<p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
+<div class="grid"><div><label for="pronunciationWord">原稿の語句</label><input id="pronunciationWord" type="text" placeholder="消滅時効"></div><div><label for="pronunciationReading">読み方（ひらがな・カタカナなど）</label><input id="pronunciationReading" type="text" placeholder="しょうめつじこう"></div></div>
+<button id="addReading">読み方を登録</button><span id="readingStatus" style="font-size:13px"></span>
+<div class="scroller"><table><thead><tr><th>原稿の表記</th><th>読み方</th><th>操作</th></tr></thead><tbody id="pronunciationRows"></tbody></table></div>
+</details>
 <p id="emphasisCount" aria-live="polite"></p>
 <button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></section>
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
@@ -26,31 +36,91 @@ E('bold').onclick=()=>{E('editor').focus();document.execCommand('bold',false,nul
 E('unbold').onclick=()=>{E('editor').innerText=E('editor').innerText};
 E('reveal').onchange=()=>E('api').type=E('reveal').checked?'text':'password';
 const escapeXml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-function readEmphasis(){
- const walker=document.createTreeWalker(E('editor'),NodeFilter.SHOW_TEXT),segments=[];
- let n;
- while(n=walker.nextNode()){
-  if(!n.nodeValue)continue;
-  let bold=false;
-  for(let p=n.parentElement;p&&p!==E('editor');p=p.parentElement)
-   if(p.tagName==='B'||p.tagName==='STRONG'||p.style.fontWeight==='bold'||parseInt(p.style.fontWeight,10)>=600)bold=true;
-  if(segments.length&&segments[segments.length-1].bold===bold)segments[segments.length-1].text+=n.nodeValue;
-  else segments.push({text:n.nodeValue,bold});
+const PRONUNCIATION_KEY='richvoice-pronunciations-v1';
+let readings=[];
+try {const stored=JSON.parse(localStorage.getItem(PRONUNCIATION_KEY)||'[]');if(Array.isArray(stored))readings=stored.filter(r=>typeof r.word==='string'&&typeof r.reading==='string').slice(0,500)} catch(e) {console.warn('読み方設定を読み込めません',e)}
+function persistReadings(){
+ try{localStorage.setItem(PRONUNCIATION_KEY,JSON.stringify(readings))}catch(e){E('readingStatus').textContent='保存できませんでした。今回のページ内では使用できます。'}
+}
+function renderReadings(){
+ const rows=E('pronunciationRows');rows.replaceChildren();
+ for(const [index,item] of readings.entries()){
+  const row=document.createElement('tr');
+  for(const value of [item.word,item.reading]){const td=document.createElement('td');td.textContent=value;row.append(td)}
+  const cell=document.createElement('td'),button=document.createElement('button');
+  button.textContent='削除';button.onclick=()=>{readings.splice(index,1);persistReadings();renderReadings()};
+  cell.append(button);row.append(cell);rows.append(row);
  }
+}
+E('addReading').onclick=()=>{
+ const word=E('pronunciationWord').value.trim(),reading=E('pronunciationReading').value.trim();
+ if(!word||!reading){E('readingStatus').textContent='語句と読み方を入力してください';return}
+ if(reading.length>120||word.length>120){E('readingStatus').textContent='120文字以内で指定してください';return}
+ readings=readings.filter(r=>r.word!==word);
+ readings.push({word,reading});
+ readings.sort((a,b)=>b.word.length-a.word.length);
+ persistReadings();renderReadings();
+ E('pronunciationWord').value='';E('pronunciationReading').value='';
+ E('readingStatus').textContent='登録しました。次回の合成から適用されます。';
+};
+renderReadings();
+function readEmphasis(){
+ const segments=[],editor=E('editor');
+ const append=(text,bold)=>{
+  if(!text)return;
+  if(segments.length&&segments[segments.length-1].bold===bold)segments[segments.length-1].text+=text;
+  else segments.push({text,bold});
+ };
+ function walk(node,bold=false){
+  if(node.nodeType===Node.TEXT_NODE){append(node.nodeValue,bold);return}
+  if(node.nodeType!==Node.ELEMENT_NODE)return;
+  const tag=node.tagName;
+  if(tag==='BR'){append('\n',false);return}
+  const boldNow=bold||tag==='B'||tag==='STRONG'||node.style.fontWeight==='bold'||parseInt(node.style.fontWeight,10)>=600;
+  const block=['P','DIV','H1','H2','H3','LI'].includes(tag);
+  const hasPrevious=segments.length&&segments[segments.length-1].text;
+  if(block&&hasPrevious&&!segments[segments.length-1].text.endsWith('\n'))append('\n',false);
+  for(const child of node.childNodes)walk(child,boldNow);
+  if(block)append('\n',false);
+ }
+ for(const child of editor.childNodes)walk(child);
  return segments;
+}
+function positivePause(id,max){
+ return Math.max(0,Math.min(max,Number(E(id).value)||0));
+}
+function markedText(text){
+ // Match longer dictionary entries first, without mutating text in the editing area.
+ let output='',i=0;
+ while(i<text.length){
+  let rule=null;
+  for(const r of readings){if(r.word&&text.startsWith(r.word,i)){rule=r;break}}
+  if(rule){
+   output+='<sub alias="'+escapeXml(rule.reading)+'">'+escapeXml(rule.word)+'</sub>';
+   i+=rule.word.length;continue;
+  }
+  const c=text[i++];
+  if(c==='\n'){output+='<break time="320ms"/>';continue}
+  output+=escapeXml(c);
+  if('。！？'.includes(c)){const delay=positivePause('sentencePause',1000);if(delay)output+='<break time="'+delay+'ms"/>'}
+ }
+ return output;
 }
 function buildSsml(segments,mode){
  let index=0,parts=[],bolds=0;
+ const wPause=positivePause('wordPause',200);
  for(const seg of segments){
-  const txt=escapeXml(seg.text);
+  const content=markedText(seg.text);
   if(seg.bold&&seg.text.trim()){
-   const k=index++;
-   bolds++;
-   const content=mode==='pitch'?'<prosody pitch="+'+Number(E('pitchBoost').value||8)+'%">'+txt+'</prosody>':txt;
-   parts.push('<bookmark mark="begin_'+k+'"/>'+content+'<bookmark mark="end_'+k+'"/>');
-  }else parts.push(txt);
+   const k=index++;bolds++;
+   // All conditions receive the same short boundary pauses; emphasis alone differs.
+   if(wPause)parts.push('<break time="'+wPause+'ms"/>');
+   const spoken=mode==='pitch'?'<prosody pitch="+'+positivePause('pitchBoost',40)+'%">'+content+'</prosody>':content;
+   parts.push('<bookmark mark="begin_'+k+'"/>'+spoken+'<bookmark mark="end_'+k+'"/>');
+   if(wPause)parts.push('<break time="'+wPause+'ms"/>');
+  }else parts.push(content);
  }
- E('emphasisCount').textContent='太字の強調箇所：'+bolds+'か所（Azureの時刻マーカーを使用）';
+ E('emphasisCount').textContent='太字の強調箇所：'+bolds+'か所／読み方の登録：'+readings.length+'件';
  return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>',count:bolds};
 }
 E('mode').onchange=()=>{
