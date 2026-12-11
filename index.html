@@ -8,7 +8,7 @@
 <span id="readingWrapStatus" role="status" class="toolbar-status"></span>
 </div>
 <div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div>
-<p style="margin:7px 0">読み方：語句を選択して「読み方を指定」を押すと <code>《期間》[きかん]</code> の形式になります。角括弧内に読みを入力してください。</p><details class="card" style="background:#fff9f1;padding:15px;margin:15px 0;border-color:#f0d9c4"><summary style="cursor:pointer;font-size:15px;font-weight:700">強調箇所の設定</summary>
+<p style="margin:7px 0">読み方：語句を選択して「読み方を指定」を押すと <code>《期間》[きかん]</code> の形式になります。角括弧内に読みを入力してください。「さいけん」を前半高く・後半低くしたい場合は <code>《再建》[さい↘けん]</code> と指定できます（試験的な調整）。</p><details class="card" style="background:#fff9f1;padding:15px;margin:15px 0;border-color:#f0d9c4"><summary style="cursor:pointer;font-size:15px;font-weight:700">強調箇所の設定</summary>
 <p>原稿の文字数に応じた数の重要語句を提案します。候補を確認してから太字に反映します。原稿はGemini APIへ送信されます。</p>
 <div class="grid">
 <div><label for="geminiKey">Gemini APIキー</label><input id="geminiKey" type="password" autocomplete="off" placeholder="Google AI StudioのAPIキー"><label style="font-weight:400"><input type="checkbox" id="geminiReveal"> キーを表示</label><label style="font-weight:400"><input type="checkbox" id="geminiRemember"> このブラウザにキーを保存</label><button type="button" id="geminiForget">保存したキーを削除</button></div>
@@ -293,9 +293,17 @@ function buildSsml(segments,mode){
  const wPause=positivePause('pauseDuration',1000);
  let boldCount=0;const parts=[];
  for(const run of runs){
-  const content=run.chunks.map(c=>c.reading
-   ?'<sub alias="'+escapeXml(c.reading)+'">'+escapeXml(c.text)+'</sub>'
-   :markedText(c.text,fullText,c.position)).join('');
+  const content=run.chunks.map(c=>{
+   if(c.reading){
+    // Only apply the falling-accent experiment when the user explicitly writes さい↘けん.
+    if(c.reading==='さい↘けん'){
+     return '<prosody pitch="+2st"><sub alias="さい">さい</sub></prosody>'+
+            '<prosody pitch="-2st"><sub alias="けん">けん</sub></prosody>';
+    }
+    return '<sub alias="'+escapeXml(c.reading)+'">'+escapeXml(c.text)+'</sub>';
+   }
+   return markedText(c.text,fullText,c.position);
+  }).join('');
   if(run.bold&&run.chunks.some(c=>c.text.trim())){
    const k=boldCount++;
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
