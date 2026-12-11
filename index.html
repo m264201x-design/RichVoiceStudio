@@ -7,7 +7,7 @@
 <h3 style="font-size:15px;margin:0 0 6px">Geminiで強調候補を自動提案</h3>
 <p>原稿の重要な語句を最大7か所提案します。確認してから太字に反映します。原稿はGemini APIへ送信されます。</p>
 <div class="grid">
-<div><label for="geminiKey">Gemini APIキー（毎回入力・保存しません）</label><input id="geminiKey" type="password" autocomplete="off" placeholder="Google AI StudioのAPIキー"><label style="font-weight:400"><input type="checkbox" id="geminiReveal"> キーを表示</label></div>
+<div><label for="geminiKey">Gemini APIキー</label><input id="geminiKey" type="password" autocomplete="off" placeholder="Google AI StudioのAPIキー"><label style="font-weight:400"><input type="checkbox" id="geminiReveal"> キーを表示</label><label style="font-weight:400"><input type="checkbox" id="geminiRemember"> このブラウザにキーを保存</label><button type="button" id="geminiForget">保存したキーを削除</button></div>
 <div><label for="geminiModel">モデル</label><input id="geminiModel" value="gemini-2.5-flash" spellcheck="false"><p>利用できるモデル名に変更可能。</p></div>
 </div>
 <button type="button" class="primary" id="geminiSuggest">7か所の強調候補を提案</button>
@@ -16,8 +16,8 @@
 <button type="button" id="geminiApply" style="display:none">チェックした候補を太字に反映</button>
 </div>
 <button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
-<section class="card"><h2>02 Azure Speech</h2><p>APIキーは毎回入力。ブラウザのメモリ上にのみ保持し、GitHubには保存しません。信頼できる端末で利用してください。</p>
-<div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
+<section class="card"><h2>02 Azure Speech</h2><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
+<div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
 <label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions"><label for="strategy">ラウドネスの調整方式</label><select id="strategy"><option value="relative">相対強調</option><option value="unified">ラウドネス統一</option></select>
 <div id="relativeOptions"><label for="difference">太字と通常部分の差（LU）</label><input id="difference" type="number" min="0" max="30" value="20" step="1"></div>
@@ -47,6 +47,33 @@ const E=id=>document.getElementById(id), marks=[],audioData={};
 E('bold').onclick=()=>{E('editor').focus();document.execCommand('bold',false,null)};
 E('unbold').onclick=()=>{E('editor').innerText=E('editor').innerText};
 E('reveal').onchange=()=>E('api').type=E('reveal').checked?'text':'password';
+
+const CREDENTIALS=[
+ {input:'api',check:'azureRemember',forget:'azureForget',storage:'richvoice-azure-api-key'},
+ {input:'geminiKey',check:'geminiRemember',forget:'geminiForget',storage:'richvoice-gemini-api-key'}
+];
+for(const config of CREDENTIALS){
+ const input=E(config.input),check=E(config.check),forget=E(config.forget);
+ try{
+  const saved=localStorage.getItem(config.storage);
+  if(saved){input.value=saved;check.checked=true;}
+ }catch(err){console.warn('キーの保存情報を読み取れませんでした',err);}
+ function sync(){
+  try{
+   if(check.checked&&input.value.trim())localStorage.setItem(config.storage,input.value.trim());
+   else localStorage.removeItem(config.storage);
+  }catch(err){check.checked=false;alert('このブラウザでは保存できません。毎回入力してください。');}
+ }
+ check.addEventListener('change',sync);
+ input.addEventListener('change',sync);
+ input.addEventListener('input',()=>{if(check.checked)sync()});
+ forget.addEventListener('click',()=>{
+  check.checked=false;input.value='';
+  try{localStorage.removeItem(config.storage)}catch(err){console.warn(err)}
+  alert('このブラウザから保存済みのAPIキーを削除しました。');
+ });
+}
+
 
 E('geminiReveal').onchange=()=>E('geminiKey').type=E('geminiReveal').checked?'text':'password';
 let geminiCandidates=[];
