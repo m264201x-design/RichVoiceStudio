@@ -200,14 +200,14 @@ function readEmphasis(){
 function positivePause(id,max){
  return Math.max(0,Math.min(max,Number(E(id).value)||0));
 }
-const AUTO_READINGS=[{word:'間',reading:'あいだ'}];
+const AUTO_READINGS=[{word:'期間',reading:'きかん',standaloneKanji:false},{word:'間',reading:'あいだ',standaloneKanji:true}];
 const isKanji=c=>Boolean(c)&&/[\u3400-\u9fff\uf900-\ufaff々〆ヶ]/u.test(c);
 function automaticReading(full,pos){
  if(!E('autoReading').checked)return null;
  for(const rule of AUTO_READINGS){
   if(!full.startsWith(rule.word,pos))continue;
   const before=full[pos-1]||'',after=full[pos+rule.word.length]||'';
-  if(isKanji(before)||isKanji(after))continue;
+  if(rule.standaloneKanji&&(isKanji(before)||isKanji(after)))continue;
   return rule;
  }
  return null;
