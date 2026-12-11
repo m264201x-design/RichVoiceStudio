@@ -13,8 +13,9 @@
 <span role="status" id="geminiStatus" style="font-size:13px"></span>
 <div id="geminiCandidates" style="margin-top:10px"></div>
 <button type="button" id="geminiApply" style="display:none">チェックした候補を太字に反映</button>
+<div style="margin-top:12px;padding-top:12px;border-top:1px solid #f0d9c4"><p>太字を手動で設定・解除</p><button id="bold" type="button">選択箇所を太字に</button><button id="unbold" type="button">太字をすべて解除</button></div>
 </details>
-<button id="bold">選択箇所を太字に</button><button id="readingWrap" type="button">選択箇所に読み方を指定</button><button id="unbold">太字をすべて解除</button><p style="margin:7px 0">読み方：語句を選択してボタンを押すと <code>《期間》[きかん]</code> の形式にできます。角括弧内に読みを入力してください。記号は読み上げません。</p><span id="readingWrapStatus" role="status" style="font-size:13px"></span></section>
+<button id="readingWrap" type="button">選択箇所に読み方を指定</button><p style="margin:7px 0">読み方：語句を選択してボタンを押すと <code>《期間》[きかん]</code> の形式にできます。角括弧内に読みを入力してください。記号は読み上げません。</p><span id="readingWrapStatus" role="status" style="font-size:13px"></span></section>
 <section class="card"><h2>プロジェクトの保存・読み込み</h2><p>原稿、太字、読み方指定、音声合成の設定、強調箇所の時刻をJSONファイルに保存します。APIキーとWAV音声そのものは保存しません。必要な音声は別途WAVで保存してください。</p><button type="button" class="primary" id="projectSave">プロジェクトを保存（JSON）</button><button type="button" id="projectOpen">プロジェクトを読み込む</button><input type="file" id="projectInput" accept=".json,application/json" hidden><span id="projectStatus" role="status" style="font-size:13px"></span></section>
 <section class="card"><h2>02 Azure Speech</h2><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
