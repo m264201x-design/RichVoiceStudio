@@ -30,7 +30,7 @@
 <div id="unifiedOptions" style="display:none" class="grid"><div><label for="normalTarget">通常部分の目標ラウドネス（LUFS）</label><input id="normalTarget" type="number" min="-50" max="-5" value="-25"></div><div><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"></div></div>
 <label for="fade">切り替え時間（ミリ秒）</label><input id="fade" type="number" min="5" max="120" value="40" step="5">
 <p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
-<div id="pitchOptions" style="display:none"><label for="pitchBoost">太字部分の音高変化（％）</label><input id="pitchBoost" type="number" min="0" max="40" value="8" step="1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
+<div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
 <div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="50"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は50msで、強調なし条件でも同じ設定を使います。</p></div>
 <details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
@@ -299,7 +299,7 @@ function buildSsml(segments,mode){
   if(run.bold&&run.chunks.some(c=>c.text.trim())){
    const k=boldCount++;
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
-   const spoken=mode==='pitch'?'<prosody pitch="+'+positivePause('pitchBoost',40)+'%">'+content+'</prosody>':content;
+   const spoken=mode==='pitch'?'<prosody pitch="+'+Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0))+'st">'+content+'</prosody>':content;
    parts.push('<bookmark mark="begin_'+k+'"/>'+spoken+'<bookmark mark="end_'+k+'"/>');
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
   }else parts.push(content);
@@ -397,7 +397,7 @@ let actions=document.createElement('td'),b=document.createElement('button');b.te
 E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
 const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
 
-const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchBoost','pauseDuration','geminiModel','wavFilename'];
+const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchSemitones','pauseDuration','geminiModel','wavFilename'];
 function projectValue(id){
  const el=E(id);return el.type==='checkbox'?el.checked:el.value;
 }
@@ -442,6 +442,11 @@ E('projectInput').onchange=async e=>{
   const project=JSON.parse(await file.text());
   if(project.application!=='RichVoiceStudio'||project.version!==1||typeof project.editorHtml!=='string'||!project.settings||typeof project.settings!=='object')throw Error('対応するRichVoiceStudioプロジェクトではありません');
   E('editor').innerHTML=safeEditorMarkup(project.editorHtml);
+  // Previously saved pitch values were percentages; convert to semitones on import.
+  if(!('pitchSemitones' in project.settings)&&project.settings.pitchBoost!==undefined){
+   const pct=Number(project.settings.pitchBoost);
+   if(Number.isFinite(pct)&&pct>=0)project.settings.pitchSemitones=Math.min(7,Math.round(120*Math.log2(1+pct/100))/10);
+  }
   // Compatibility with project files saved before the unified pause control.
   if(!('pauseDuration' in project.settings)){
    const legacy=project.settings.wordPause ?? project.settings.sentencePause;
