@@ -313,7 +313,7 @@ function buildSsml(segments,mode){
   }else parts.push(content);
  }
  E('emphasisCount').textContent='太字の強調箇所：'+boldCount+'か所／読み方の指定：'+annotations+'か所／読み方辞書：'+readings.length+'件';
- return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>',count:boldCount};
+ return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'"><prosody rate="0.95">'+parts.join('')+'</prosody></voice></speak>',count:boldCount};
 }
 function refreshMode(){
  const mode=E('mode').value;
