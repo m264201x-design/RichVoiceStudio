@@ -3,18 +3,17 @@
 <title>RichVoiceStudio</title><style>
 *{box-sizing:border-box}body{margin:0;background:#faf7f3;color:#352b25;font:15px system-ui,"Yu Gothic",sans-serif}header{background:white;border-bottom:1px solid #e7ddd4;padding:24px}main{max-width:980px;margin:28px auto;padding:0 18px;display:grid;gap:18px}.logo{font-size:25px;font-weight:800}.logo span{color:#d66b2c}.card{border:1px solid #e8ded4;background:#fff;border-radius:15px;padding:22px}h2{font-size:18px;margin:0 0 12px}p{color:#766d66;font-size:13px;line-height:1.7}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.editor{padding:14px;border:1px solid #d8ccc2;border-radius:9px;min-height:140px;line-height:1.9;white-space:pre-wrap}strong,b{background:#ffe0c2}button{background:white;border:1px solid #dccfc3;padding:9px 12px;border-radius:8px;cursor:pointer;margin:6px 5px 6px 0}button.primary{background:#d66b2c;color:#fff;border-color:#d66b2c}input:not([type=file]),select{padding:10px;width:100%;border:1px solid #d8ccc2;border-radius:8px}label{display:block;font-weight:600;margin:12px 0 5px}audio{width:100%}canvas{width:100%;height:110px;background:#faf4ed;border-radius:8px;cursor:crosshair}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #e9e0d8;text-align:left}.scroller{overflow-x:auto}#notice{color:#9d4d24}@media(max-width:680px){.grid{grid-template-columns:1fr}}.mode-buttons{display:flex;gap:8px;flex-wrap:wrap}.mode-button{padding:12px 16px;border-radius:10px;background:#fff}.mode-button.active{background:#d66b2c;color:#fff;border-color:#d66b2c;font-weight:750}</style></head>
 <body><header><div class="logo">Rich<span>Voice</span>Studio</div><p>講義音声の強調とタイミングを記録する研究用Webアプリ（試作版）</p></header><main>
-<section class="card"><h2>01 原稿と強調</h2><p>Word（.docx）から読み込み、太字も引き継げます。読み込んだ後も編集できます。</p><label for="wordFile">Wordファイルを読み込む</label><input id="wordFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><p id="wordStatus" role="status">未読み込み（.docx形式に対応）</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><div class="card" style="background:#fff9f1;padding:15px;margin:15px 0;border-color:#f0d9c4">
-<h3 style="font-size:15px;margin:0 0 6px">Geminiで強調候補を自動提案</h3>
-<p>原稿の重要な語句を最大7か所提案します。確認してから太字に反映します。原稿はGemini APIへ送信されます。</p>
+<section class="card"><h2>01 原稿と強調</h2><p>Word（.docx）から読み込み、太字も引き継げます。読み込んだ後も編集できます。</p><label for="wordFile">Wordファイルを読み込む</label><input id="wordFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><p id="wordStatus" role="status">未読み込み（.docx形式に対応）</p><div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div><details class="card" style="background:#fff9f1;padding:15px;margin:15px 0;border-color:#f0d9c4"><summary style="cursor:pointer;font-size:15px;font-weight:700">強調箇所の設定</summary>
+<p>原稿の文字数に応じた数の重要語句を提案します。候補を確認してから太字に反映します。原稿はGemini APIへ送信されます。</p>
 <div class="grid">
 <div><label for="geminiKey">Gemini APIキー</label><input id="geminiKey" type="password" autocomplete="off" placeholder="Google AI StudioのAPIキー"><label style="font-weight:400"><input type="checkbox" id="geminiReveal"> キーを表示</label><label style="font-weight:400"><input type="checkbox" id="geminiRemember"> このブラウザにキーを保存</label><button type="button" id="geminiForget">保存したキーを削除</button></div>
 <div><label for="geminiModel">モデル</label><input id="geminiModel" value="gemini-2.5-flash" spellcheck="false"><p>利用できるモデル名に変更可能。</p></div>
 </div>
-<button type="button" class="primary" id="geminiSuggest">7か所の強調候補を提案</button>
+<button type="button" class="primary" id="geminiSuggest">強調候補を自動提案</button>
 <span role="status" id="geminiStatus" style="font-size:13px"></span>
 <div id="geminiCandidates" style="margin-top:10px"></div>
 <button type="button" id="geminiApply" style="display:none">チェックした候補を太字に反映</button>
-</div>
+</details>
 <button id="bold">選択箇所を太字に</button><button id="unbold">太字をすべて解除</button></section>
 <section class="card"><h2>02 Azure Speech</h2><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
@@ -96,6 +95,11 @@ for(const config of CREDENTIALS){
 
 
 E('geminiReveal').onchange=()=>E('geminiKey').type=E('geminiReveal').checked?'text':'password';
+// The suggested count is an operational heuristic, not a scientifically validated ratio.
+// About one candidate per 250 characters, capped to reduce API output size.
+function proposedEmphasisCount(length){
+ return Math.min(60,Math.max(1,Math.ceil(length/250)));
+}
 let geminiCandidates=[];
 function collectEditorText(){return E('editor').textContent||''}
 function candidateRange(phrase){
@@ -128,10 +132,11 @@ E('geminiSuggest').onclick=async()=>{
  if(source.length>30000){status.textContent='原稿が長いため、3万文字以内にしてください。';return}
  E('geminiSuggest').disabled=true;status.textContent='候補を分析中…';geminiCandidates=[];formatCandidates();
  try{
-  const system='あなたは日本語の大学講義原稿における音声強調箇所の選定を支援する研究用アシスタントです。原稿で重要度が高い、短い語句を最大7か所提案してください。返す語句は、原稿に出てくる文字列を一字一句変えずそのまま抜き出してください。説明・言い換え・架空の語句は含めないでください。同じ語句を重複して挙げないでください。原稿全体に分散し、長い文は選ばず、名詞句を優先してください。応答はJSONオブジェクトのphrases配列だけにしてください。';
+  const suggestedCount=proposedEmphasisCount(source.length);
+  const system='あなたは日本語の大学講義原稿における音声強調箇所の選定を支援する研究用アシスタントです。原稿で重要度が高い、短い語句を'+suggestedCount+'か所程度提案してください。返す語句は、原稿に出てくる文字列を一字一句変えずそのまま抜き出してください。説明・言い換え・架空の語句は含めないでください。同じ語句を重複して挙げないでください。原稿全体に分散し、長い文は選ばず、名詞句を優先してください。応答はJSONオブジェクトのphrases配列だけにしてください。';
   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-   body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:'以下の講義原稿から、音声で強調する重要語句を最大7か所選んでください。\n\n'+source}]}],generationConfig:{responseMimeType:'application/json',responseJsonSchema:{type:'object',properties:{phrases:{type:'array',items:{type:'string'}}},required:['phrases'],additionalProperties:false},temperature:0.2}})
+   body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:'以下の講義原稿から、音声で強調する重要語句を'+suggestedCount+'か所程度選んでください。\n\n'+source}]}],generationConfig:{responseMimeType:'application/json',responseJsonSchema:{type:'object',properties:{phrases:{type:'array',items:{type:'string'}}},required:['phrases'],additionalProperties:false},temperature:0.2}})
   });
   const json=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error('Gemini API '+response.status+'：'+String(json.error?.message||'通信に失敗しました').slice(0,200));
@@ -142,7 +147,7 @@ E('geminiSuggest').onclick=async()=>{
   for(const item of result.phrases||[]){
    const phrase=typeof item==='string'?item.trim():'';
    if(phrase&&phrase.length<=45&&source.includes(phrase)&&!unique.has(phrase))unique.add(phrase);
-   if(unique.size>=7)break;
+   if(unique.size>=suggestedCount)break;
   }
   geminiCandidates=[...unique];
   formatCandidates();
