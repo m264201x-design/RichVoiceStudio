@@ -31,6 +31,7 @@
 <label for="fade">切り替え時間（ミリ秒）</label><input id="fade" type="number" min="5" max="120" value="40" step="5">
 <p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
+<div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
 <div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="50"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は50msで、強調なし条件でも同じ設定を使います。</p></div>
 <details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
@@ -313,7 +314,7 @@ function buildSsml(segments,mode){
   }else parts.push(content);
  }
  E('emphasisCount').textContent='太字の強調箇所：'+boldCount+'か所／読み方の指定：'+annotations+'か所／読み方辞書：'+readings.length+'件';
- return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'"><prosody rate="0.95">'+parts.join('')+'</prosody></voice></speak>',count:boldCount};
+ return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'"><prosody rate="'+Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2)+'">'+parts.join('')+'</prosody></voice></speak>',count:boldCount};
 }
 function refreshMode(){
  const mode=E('mode').value;
@@ -405,7 +406,7 @@ let actions=document.createElement('td'),b=document.createElement('button');b.te
 E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
 const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
 
-const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchSemitones','pauseDuration','geminiModel','wavFilename'];
+const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchSemitones','pauseDuration','speechRate','geminiModel','wavFilename'];
 function projectValue(id){
  const el=E(id);return el.type==='checkbox'?el.checked:el.value;
 }
