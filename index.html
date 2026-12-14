@@ -32,6 +32,7 @@
 <p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
+<details style="margin-top:12px"><summary>ラウドネス強調区間の位置を補正</summary><p>強調が実際の発話より早い場合は、正の値を入力して後ろにずらしてください。合成音声を再生成すると反映されます。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="0"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値はいずれも0ms。正の値は遅く、負の値は早く移動します。</p></details>
 <div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="50"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は50msで、強調なし条件でも同じ設定を使います。</p></div>
 <details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
@@ -362,11 +363,18 @@ E('generate').onclick=()=>{
      if(Number.isFinite(start)&&Number.isFinite(end)&&end>=start)intervals.push({start,end});
      else intervals.push(null);
     }
-    recordSynthEmphasis(ssml.emphasisNames,intervals);
+    const startShift=Math.max(-1,Math.min(1,(Number(E('emphasisStartOffset').value)||0)/1000));
+    const endShift=Math.max(-1,Math.min(1,(Number(E('emphasisEndOffset').value)||0)/1000));
+    const corrected=intervals.map(t=>{
+     if(!t)return null;
+     const start=Math.max(0,t.start+startShift),end=Math.max(0,t.end+endShift);
+     return end>start?{start,end}:null;
+    });
+    recordSynthEmphasis(ssml.emphasisNames,corrected);
     if(mode!=='volume'||ssml.count===0){
      await loadAudio('synth',audio);setGeneratedWav(audio,mode);E('notice').textContent=ssml.count===0?'合成完了（太字がないため強調なし）':'合成完了';return;
     }
-    if(intervals.some(x=>!x))throw Error('強調区間の時刻が取得できませんでした。記録表で未取得の箇所を確認してください');
+    if(corrected.some(x=>!x))throw Error('強調区間の時刻が取得できませんでした。記録表で未取得の箇所を確認してください');
     E('notice').textContent='ラウドネスを加工中…';
     const context=new (window.AudioContext||window.webkitAudioContext)();
     const buffer=await context.decodeAudioData(await audio.arrayBuffer());
@@ -376,7 +384,7 @@ E('generate').onclick=()=>{
      normalTarget:Number(E('normalTarget').value),
      boldTarget:Number(E('boldTarget').value),
      fade:Number(E('fade').value)};
-    const result=RichLoudness.process(buffer,intervals,opts);
+    const result=RichLoudness.process(buffer,corrected,opts);
     await loadAudio('synth',result.audio);
     setGeneratedWav(result.audio,mode);
     const reduction=-result.peakReductionDb;
@@ -425,7 +433,7 @@ let actions=document.createElement('td'),b=document.createElement('button');b.te
 E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
 const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
 
-const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchSemitones','pauseDuration','speechRate','geminiModel','wavFilename'];
+const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchSemitones','pauseDuration','speechRate','emphasisStartOffset','emphasisEndOffset','geminiModel','wavFilename'];
 function projectValue(id){
  const el=E(id);return el.type==='checkbox'?el.checked:el.value;
 }
