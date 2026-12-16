@@ -302,9 +302,8 @@ function buildSsml(segments,mode){
             '<prosody pitch="-2st"><sub alias="けん">けん</sub></prosody>';
     }
     if(c.reading==='き↗さんて↘ん'){
-     return '<prosody pitch="-2st"><sub alias="き">き</sub></prosody>'+
-            '<prosody pitch="+2st"><sub alias="さんて">さんて</sub></prosody>'+
-            '<prosody pitch="-2st"><sub alias="ん">ん</sub></prosody>';
+     // Keep the word as a single utterance; use a contour rather than splitting syllables.
+     return '<prosody contour="(0%,-2st) (25%,+2st) (80%,+2st) (100%,-2st)"><sub alias="きさんてん">'+escapeXml(c.text)+'</sub></prosody>';
     }
     if(c.reading==='み↑ん↓ぽう'){
      return '<prosody pitch="+2st"><sub alias="み">み</sub></prosody>'+
