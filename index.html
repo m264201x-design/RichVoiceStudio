@@ -27,7 +27,7 @@
 <label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions">
 <p><strong>通常部分とのラウドネス差：20 LU（固定）</strong></p>
-<p>各強調区間を測定し、通常部分の平均ラウドネスとの差を20 LUにそろえます。再測定で差を確認し、誤差が大きい場合は加工を中止します。音割れ防止のため音声全体を同じ倍率で下げる場合があります。</p>
+<p>各強調区間を測定し、通常部分の平均ラウドネスとの差を20 LUにそろえます。加工後も再測定して誤差を表示します。音割れ防止のため音声全体を同じ倍率で下げる場合があります。</p>
 <select id="strategy" style="display:none"><option value="relative">相対強調</option></select>
 <div id="relativeOptions" style="display:none"><input id="difference" type="number" value="20" readonly></div>
 <div id="unifiedOptions" style="display:none"><input id="boldTarget" type="number" value="-5"></div>
@@ -421,7 +421,7 @@ E('generate').onclick=()=>{
     const result=RichLoudness.process(buffer,corrected,opts);
     await loadAudio('synth',result.audio);
     setGeneratedWav(result.audio,mode);
-    E('notice').textContent='ラウドネス加工完了：'+result.boldCount+'か所。'+'各強調区間20 LU差（検証最大誤差 '+result.maxDifferenceErrorLU.toFixed(2)+' LU）。'+(result.peakReductionDb < -0.05?'ピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB（音声全体を調整）':'ピーク補正不要（増幅が無かったという意味ではありません）');
+    E('notice').textContent='ラウドネス加工完了：'+result.boldCount+'か所。'+(result.allVerified?'20 LU差を確認（最大誤差 '+result.maxDifferenceErrorLU.toFixed(2)+' LU）。':'注意：一部の強調箇所は20 LU差を確認できません（最大誤差 '+(Number.isFinite(result.maxDifferenceErrorLU)?result.maxDifferenceErrorLU.toFixed(2):'測定不可')+' LU）。')+(result.peakReductionDb < -0.05?'ピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'ピーク補正不要。');
    }catch(err){E('notice').textContent='加工エラー：'+String(err.message||err)+'。未加工音声を表示します。';await loadAudio('synth',new Blob([r.audioData],{type:'audio/wav'}))}
    finally{E('generate').disabled=false}
   },e=>{synth.close();E('generate').disabled=false;E('notice').textContent='合成エラー: '+String(e)});
@@ -534,7 +534,7 @@ E('reprocessLoudness').onclick=async()=>{
   const filename=E('wavFilename').value;
   setGeneratedWav(result.audio,'volume');
   E('wavFilename').value=filename;
-  E('reprocessNotice').textContent='修正した'+result.boldCount+'か所を20 LU差で再加工しました（最大誤差 '+result.maxDifferenceErrorLU.toFixed(2)+' LU）。'+'各強調区間20 LU差（検証最大誤差 '+result.maxDifferenceErrorLU.toFixed(2)+' LU）。'+(result.peakReductionDb < -0.05?'ピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB':'ピーク補正不要');
+  E('reprocessNotice').textContent='修正した'+result.boldCount+'か所を再加工しました。'+(result.allVerified?'20 LU差を確認（最大誤差 '+result.maxDifferenceErrorLU.toFixed(2)+' LU）。':'一部の箇所で20 LU差を確認できません。')+'各強調区間20 LU差（検証最大誤差 '+result.maxDifferenceErrorLU.toFixed(2)+' LU）。'+(result.peakReductionDb < -0.05?'ピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB':'ピーク補正不要');
   render();
  }catch(error){E('reprocessNotice').textContent='再加工エラー：'+String(error.message||error)}
  finally{button.disabled=false}
