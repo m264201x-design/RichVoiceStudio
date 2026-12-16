@@ -80,31 +80,48 @@ window.RichLoudness = (() => {
       if(!Number.isFinite(db)||db>80||db< -80)throw Error('20 LU差を安全に設定できない強調箇所があります（'+r.start.toFixed(2)+'秒）。');
       return {...r,measured,target:targetBold,db,gain:Math.pow(10,db/20)};
     });
-    const sampleGain=new Float32Array(length);
-    // Apply gain directly at the annotated region boundaries, without a transition fade.
-    for(let i=0;i<gainRegions.length;i++){
-      const r=gainRegions[i],a=Math.max(0,Math.floor(r.start*rate)),b=Math.min(length,Math.ceil(r.end*rate));
-      for(let j=a;j<b;j++)sampleGain[j]=r.gain;
-    }
-    let peak=0;
     const output=[];
-    for(let c=0;c<buffer.numberOfChannels;c++){
-      const input=buffer.getChannelData(c),out=new Float32Array(length);
-      for(let j=0;j<length;j++){const v=input[j]*sampleGain[j];out[j]=v;peak=Math.max(peak,Math.abs(v));}
-      output.push(out);
-    }
-    // Verify the measured LU difference before peak normalization. Global
-    // normalization is a uniform gain and preserves these relative differences.
+    for(let c=0;c<buffer.numberOfChannels;c++)output.push(new Float32Array(buffer.getChannelData(c)));
     const verifiedMono=new Float32Array(length);
-    for(const out of output)for(let i=0;i<length;i++)verifiedMono[i]+=out[i]/output.length;
-    const verifiedNormal=groupLevel(normal);
-    const measuredDifferences=gainRegions.filter(r=>r.bold).map(r=>measure(verifiedMono,rate,r.start,r.end)-verifiedNormal);
-    const maxDeviation=measuredDifferences.reduce((max,v)=>Math.max(max,Math.abs(v-20)),0);
-    if(measuredDifferences.some(v=>!Number.isFinite(v))||maxDeviation>0.25)
-      throw Error('20 LU差を確認できません（最大誤差 '+maxDeviation.toFixed(2)+' LU）。');
+    const resultDifferences=[];
+    const normalReference=normalLevel;
+    let peak=0;
+    // Each interval is measured again after applying the intended gain.
+    // Correct numerical/measurement deviations iteratively instead of
+    // rejecting an entire lecture because one short word differs by 0.25 LU.
+    for(const r of gainRegions){
+      if(!r.bold)continue;
+      const a=Math.max(0,Math.floor(r.start*rate)),b=Math.min(length,Math.ceil(r.end*rate));
+      let currentGain=r.gain;
+      let measuredAfter=-Infinity;
+      for(let attempt=0;attempt<5;attempt++){
+        for(let j=a;j<b;j++){
+          let monoValue=0;
+          for(let c=0;c<output.length;c++){
+            const value=buffer.getChannelData(c)[j]*currentGain;
+            output[c][j]=value;monoValue+=value/output.length;
+          }
+          verifiedMono[j]=monoValue;
+        }
+        measuredAfter=measure(verifiedMono,rate,r.start,r.end);
+        if(!Number.isFinite(measuredAfter))break;
+        const error=(normalReference+20)-measuredAfter;
+        if(Math.abs(error)<=0.1)break;
+        const correction=Math.pow(10,Math.max(-12,Math.min(12,error))/20);
+        currentGain*=correction;
+        if(!Number.isFinite(currentGain)||currentGain>1e5)break;
+      }
+      r.gain=currentGain;
+      r.db=20*Math.log10(Math.max(1e-12,currentGain));
+      if(Number.isFinite(measuredAfter))resultDifferences.push(measuredAfter-normalReference);
+      else resultDifferences.push(NaN);
+    }
+    for(const out of output)for(let j=0;j<length;j++)peak=Math.max(peak,Math.abs(out[j]));
+    const maxDeviation=resultDifferences.reduce((max,v)=>Number.isFinite(v)?Math.max(max,Math.abs(v-20)):Infinity,0);
+    const allVerified=resultDifferences.every(v=>Number.isFinite(v)&&Math.abs(v-20)<=0.25);
     const ceiling=Math.pow(10,-1/20),scale=peak>ceiling?ceiling/peak:1;
     if(scale<1)for(const out of output)for(let j=0;j<length;j++)out[j]*=scale;
-    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel,measuredDifferenceLU:measuredDifferences.length?measuredDifferences.reduce((a,b)=>a+b,0)/measuredDifferences.length:0,maxDifferenceErrorLU:maxDeviation};
+    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel,measuredDifferenceLU:resultDifferences.every(Number.isFinite)&&resultDifferences.length?resultDifferences.reduce((a,b)=>a+b,0)/resultDifferences.length:null,maxDifferenceErrorLU:maxDeviation,allVerified};
   }
   function encodeWav(channels,rate){
     const count=channels[0].length,n=channels.length,bytes=44+count*n*2,buf=new ArrayBuffer(bytes),v=new DataView(buf);
