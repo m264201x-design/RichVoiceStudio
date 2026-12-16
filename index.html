@@ -296,20 +296,23 @@ function buildSsml(segments,mode){
  for(const run of runs){
   const content=run.chunks.map(c=>{
    if(c.reading){
+    // Accent arrows are metadata, never characters to send to the speech engine.
+    const notation=c.reading.replace(/[↑↗]/g,'↗').replace(/[↓↘]/g,'↘');
+    const plainReading=notation.replace(/[↗↘]/g,'');
     // Only apply the falling-accent experiment when the user explicitly writes さい↘けん.
-    if(c.reading==='さい↘けん'){
+    if(notation==='さい↘けん'){
      return '<prosody pitch="+2st"><sub alias="さい">さい</sub></prosody>'+
             '<prosody pitch="-2st"><sub alias="けん">けん</sub></prosody>';
     }
-    if(c.reading==='き↗さんて↘ん'){
+    if(notation==='き↗さんて↘ん'){
      // Keep the word as a single utterance; use a contour rather than splitting syllables.
      return '<prosody contour="(0%,-2st) (25%,+2st) (80%,+2st) (100%,-2st)"><sub alias="きさんてん">'+escapeXml(c.text)+'</sub></prosody>';
     }
-    if(c.reading==='み↑ん↓ぽう'){
+    if(notation==='み↗ん↘ぽう'){
      return '<prosody pitch="+2st"><sub alias="み">み</sub></prosody>'+
             '<prosody pitch="-2st"><sub alias="んぽう">んぽう</sub></prosody>';
     }
-    return '<sub alias="'+escapeXml(c.reading)+'">'+escapeXml(c.text)+'</sub>';
+    return '<sub alias="'+escapeXml(plainReading)+'">'+escapeXml(c.text)+'</sub>';
    }
    return markedText(c.text,fullText,c.position);
   }).join('');
