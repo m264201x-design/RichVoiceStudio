@@ -259,6 +259,8 @@ function markedText(text,fullText,baseOffset){
    i+=rule.word.length;continue;
   }
   const c=text[i++];
+  // Arrows used in Word pronunciation markup must never be spoken verbatim.
+  if(/[↑↓↗↘⇗⇘➚➘]/u.test(c))continue;
   if(c==='\n'){output+='<break time="320ms"/>';continue}
   output+=escapeXml(c);
   if('。！？'.includes(c)){const delay=positivePause('pauseDuration',1000);if(delay)output+='<break time="'+delay+'ms"/>'}
@@ -272,7 +274,7 @@ function buildSsml(segments,mode){
  const chunks=[];
  let i=0,annotations=0;
  while(i<chars.length){
-  const m=fullText.slice(i).match(/^《([^《》\r\n]+)》\[([^\[\]\r\n]+)\]/);
+  const m=fullText.slice(i).match(/^《([^《》\r\n]+)》[ \t\u3000]*[\[［]([^\[\]［］\r\n]+)[\]］]/);
   if(m){
    const bold=chars.slice(i,i+m[0].length).some(o=>o.bold);
    chunks.push({text:m[1],reading:m[2],bold,position:i});
@@ -297,16 +299,16 @@ function buildSsml(segments,mode){
   const content=run.chunks.map(c=>{
    if(c.reading){
     // Word annotations are interpreted for all words, with no word-specific rules.
-    const reading=c.reading.replace(/[↑↗↓↘]/g,'');
-    if(!/[↑↗↓↘]/.test(c.reading))
+    const reading=c.reading.replace(/[↑↓↗↘⇗⇘➚➘\uFE0E\uFE0F]/g,'');
+    if(!/[↑↗⇗➚↓↘⇘➘]/.test(c.reading))
      return '<sub alias="'+escapeXml(reading)+'">'+escapeXml(c.text)+'</sub>';
     const count=Array.from(reading).length;
     const points=[{position:0,pitch:'0st'}];
     let position=0;
     for(const ch of Array.from(c.reading)){
-     if(/[↑↗↓↘]/.test(ch)){
+     if(/[↑↗⇗➚↓↘⇘➘]/.test(ch)){
       const percent=Math.min(100,Math.max(0,Math.round(position/Math.max(1,count)*100)));
-      const pitch=/[↑↗]/.test(ch)?'+2st':'-2st';
+      const pitch=/[↑↗⇗➚]/.test(ch)?'+2st':'-2st';
       if(points[points.length-1].position===percent)points[points.length-1].pitch=pitch;
       else points.push({position:percent,pitch});
      }else position++;
