@@ -27,14 +27,14 @@
 <label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions">
 <p><strong>通常部分とのラウドネス差：20 LU（固定）</strong></p>
-<p>各強調区間を測定し、通常部分の平均ラウドネスとの差を20 LUにそろえます。加工後も再測定して誤差を表示します。音割れ防止のため音声全体を同じ倍率で下げる場合があります。</p>
+<p>予備実験の分割合成方式です。通常部分と太字部分を別々に合成し、各区間を通常−25 LUFS／太字−5 LUFSに調整してから結合します（差20 LU）。強調区間の時刻推定・手動補正は使いません。音割れを防ぐため最後に音声全体を補正する場合があります。測定値はブラウザ独自の近似値です。</p>
 <select id="strategy" style="display:none"><option value="relative">相対強調</option></select>
 <div id="relativeOptions" style="display:none"><input id="difference" type="number" value="20" readonly></div>
 <div id="unifiedOptions" style="display:none"><input id="boldTarget" type="number" value="-5"></div>
 </div>
 <div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
-<details style="margin-top:12px"><summary>ラウドネス強調区間の位置を補正</summary><p>開始位置は全強調箇所に＋100msを適用します。終了位置は「援用」の強調箇所から最後まで自動でさらに＋100ms延長します。「援用」より前の終了位置は変更しません。変更後は音声を再生成してください。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="100"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値は全箇所の開始＋100ms・終了0msです。これとは別に「援用」以降の終了位置だけ＋100msを自動適用します。入力欄の補正値は全箇所に適用されます。</p></details>
+<details id="legacyTimingOptions" style="margin-top:12px;display:none"><summary>旧方式の強調区間補正（音量条件では使用しません）</summary><p>開始位置は全強調箇所に＋100msを適用します。終了位置は「援用」の強調箇所から最後まで自動でさらに＋100ms延長します。「援用」より前の終了位置は変更しません。変更後は音声を再生成してください。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="100"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値は全箇所の開始＋100ms・終了0msです。これとは別に「援用」以降の終了位置だけ＋100msを自動適用します。入力欄の補正値は全箇所に適用されます。</p></details>
 <div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="10"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は10msで、強調なし条件でも同じ設定を使います。</p></div>
 <details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
@@ -47,7 +47,7 @@
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
 <div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
 <div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button><label for="wavFilename">WAVファイル名</label><input id="wavFilename" type="text" value="RichVoiceStudio_ラウドネス" maxlength="150" placeholder="保存するファイル名（拡張子不要）"><button type="button" class="primary" id="downloadWav" disabled>WAVをダウンロード</button><p id="wavNotice" role="status">合成音声を生成すると保存できます。</p></div></div></section>
-<section class="card"><h2>04 強調箇所の時刻を記録</h2><p>合成音声の太字部分は自動記録されます。ずれている箇所は合成音声の開始・終了時刻（秒）を直接修正し、「修正した時刻で再加工」を押してください。再生成せず加工し直せます。元の合成音声は、このページを開いている間だけ保持します。</p><label>強調箇所の名前</label><input id="phrase" placeholder=""><button class="primary" id="add">追加</button><button id="export">CSV保存</button><button id="reprocessLoudness" type="button" disabled>修正した時刻で再加工</button><span id="reprocessNotice" role="status" style="font-size:13px"></span><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="card"><h2>04 強調箇所の時刻を記録</h2><p>分割合成の音量条件では、実際に結合した音声の強調区間を自動記録します。旧方式で作成した音声の時刻は手動修正・再加工できますが、分割合成の音量条件では不要です。</p><label>強調箇所の名前</label><input id="phrase" placeholder=""><button class="primary" id="add">追加</button><button id="export">CSV保存</button><button id="reprocessLoudness" type="button" disabled>修正した時刻で再加工</button><span id="reprocessNotice" role="status" style="font-size:13px"></span><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
 <script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
@@ -349,7 +349,8 @@ function refreshMode(){
  const mode=E('mode').value;
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
- E('modeDescription').textContent=mode==='volume'?'太字部分のラウドネスを加工します。単純な音量指定は使用しません。':mode==='pitch'?'太字部分だけAzureのSSMLで音高を変更します。ラウドネス加工は行いません。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('legacyTimingOptions').style.display=mode==='volume'?'none':'block';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字部分だけAzureのSSMLで音高を変更します。ラウドネス加工は行いません。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
