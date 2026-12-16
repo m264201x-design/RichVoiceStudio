@@ -66,18 +66,16 @@ window.RichLoudness = (() => {
       return weighted/measurements.reduce((a,v)=>a+v.weight,0);
     }
     const normalLevel=groupLevel(normal);
-    const targetNormal=opts.strategy==='unified'&&Number.isFinite(opts.normalTarget)?opts.normalTarget:normalLevel;
-    const requestedBoost=Number.isFinite(opts.difference)?Math.max(0,Math.min(30,opts.difference)):0;
-    const targetBold=opts.strategy==='unified'?opts.boldTarget:normalLevel+requestedBoost;
+    // LU is a target difference in measured loudness, not a fixed dB gain.
+    // Leave ordinary regions at their original level, and adjust each bold
+    // region toward normalLevel + requested LU (approximate loudness measure).
+    const differenceLU=Number.isFinite(opts.difference)?Math.max(0,Math.min(30,opts.difference)):0;
+    const targetBold=opts.strategy==='unified'?opts.boldTarget:normalLevel+differenceLU;
     const gainRegions=regions.map(r=>{
       const measured=measure(mono,rate,r.start,r.end);
-      const target=r.bold?targetBold:targetNormal;
-      // Relative mode uses a consistent gain on all emphasized intervals.
-      // An LU difference corresponds approximately to the same dB gain when
-      // the underlying audio is the same, and ensures emphasis is audible.
-      const db=opts.strategy==='relative'
-        ?(r.bold?requestedBoost:0)
-        :(Number.isFinite(measured)?Math.max(-36,Math.min(36,target-measured)):0);
+      const target=r.bold?targetBold:normalLevel;
+      const db=r.bold&&Number.isFinite(measured)&&Number.isFinite(target)
+        ?Math.max(-36,Math.min(36,target-measured)):0;
       return {...r,measured,target,db,gain:Math.pow(10,db/20)};
     });
     const sampleGain=new Float32Array(length);
@@ -95,7 +93,7 @@ window.RichLoudness = (() => {
     }
     const ceiling=Math.pow(10,-1/20),scale=peak>ceiling?ceiling/peak:1;
     if(scale<1)for(const out of output)for(let j=0;j<length;j++)out[j]*=scale;
-    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel,appliedBoostDb:opts.strategy==='relative'?requestedBoost:null};
+    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel,requestedDifferenceLU:opts.strategy==='relative'?differenceLU:null};
   }
   function encodeWav(channels,rate){
     const count=channels[0].length,n=channels.length,bytes=44+count*n*2,buf=new ArrayBuffer(bytes),v=new DataView(buf);
