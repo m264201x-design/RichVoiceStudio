@@ -8,7 +8,7 @@
 <span id="readingWrapStatus" role="status" class="toolbar-status"></span>
 </div>
 <div id="editor" class="editor" contenteditable="true">ここに原稿を入力してください。</div>
-<p style="margin:7px 0">読み方：語句を選択して「読み方を指定」を押すと <code>《期間》[きかん]</code> の形式になります。角括弧内に読みを入力してください。Word原稿で <code>《起算点》[き↗さんて↘ん]</code> のように記号を指定できます。矢印は読み上げず、読み方だけを指定します。Azureの短い単語に対する細かな音高制御は現在無効にしています。</p><details class="card" style="background:#fff9f1;padding:15px;margin:15px 0;border-color:#f0d9c4"><summary style="cursor:pointer;font-size:15px;font-weight:700">強調箇所の設定</summary>
+<p style="margin:7px 0">読み方：語句を選択して「読み方を指定」を押すと <code>《期間》[きかん]</code> の形式になります。角括弧内に読みを入力してください。Word原稿で <code>《起算点》[き↗さんて↘ん]</code> のように記号を指定できます。矢印は読み上げず、音高の変化として指定します。短い単語の細かな抑揚はAzure側で再現できない場合があります。</p><details class="card" style="background:#fff9f1;padding:15px;margin:15px 0;border-color:#f0d9c4"><summary style="cursor:pointer;font-size:15px;font-weight:700">強調箇所の設定</summary>
 <p>原稿の文字数に応じた数の重要語句を提案します。候補を確認してから太字に反映します。原稿はGemini APIへ送信されます。</p>
 <div class="grid">
 <div><label for="geminiKey">Gemini APIキー</label><input id="geminiKey" type="password" autocomplete="off" placeholder="Google AI StudioのAPIキー"><label style="font-weight:400"><input type="checkbox" id="geminiReveal"> キーを表示</label><label style="font-weight:400"><input type="checkbox" id="geminiRemember"> このブラウザにキーを保存</label><button type="button" id="geminiForget">保存したキーを削除</button></div>
@@ -268,12 +268,12 @@ function markedText(text,fullText,baseOffset){
  return output;
 }
 function styleSpeech(content,withPitch){
- // Keep Azure bookmarks and breaks outside prosody elements.
+ // Breaks and specially-contoured words stay outside the ordinary prosody wrapper.
  const rate=Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2);
  const pitch=Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0));
  const open='<prosody rate="'+rate+'"'+(withPitch?' pitch="+'+pitch+'st"':'')+'>';
- return content.split(/(<break\s+time="\d+ms"\s*\/>)/g)
-  .filter(Boolean).map(part=>part.startsWith('<break ')?part:open+part+'</prosody>').join('');
+ return content.split(/(<break\s+time="\d+ms"\s*\/>|<prosody\b[^>]*>[\s\S]*?<\/prosody>)/g)
+  .filter(Boolean).map(part=>part.startsWith('<break ')||part.startsWith('<prosody ')?part:open+part+'</prosody>').join('');
 }
 function buildSsml(segments,mode){
  const chars=[];
@@ -306,9 +306,27 @@ function buildSsml(segments,mode){
  for(const run of runs){
   const content=run.chunks.map(c=>{
    if(c.reading){
-    // Word's arrows are hints only; do not generate unsupported word-level contour markup.
-    const reading=c.reading.replace(/[↑↓↗↘⇗⇘➚➘\uFE0E\uFE0F]/g,'');
-    return '<sub alias="'+escapeXml(reading)+'">'+escapeXml(c.text)+'</sub>';
+    // Word pronunciation notation: arrows change pitch, never spoken aloud.
+    const letters=Array.from(c.reading.replace(/[\uFE0E\uFE0F]/g,''));
+    const reading=letters.filter(ch=>!/[↑↓↗↘⇗⇘➚➘]/.test(ch)).join('');
+    const spoken='<sub alias="'+escapeXml(reading)+'">'+escapeXml(c.text)+'</sub>';
+    if(!letters.some(ch=>/[↑↓↗↘⇗⇘➚➘]/.test(ch)))return spoken;
+    const total=Array.from(reading).length;
+    if(!total)return spoken;
+    let at=0;
+    const points=[{pos:0,pitch:'0st'}];
+    for(const ch of letters){
+     if(/[↑↓↗↘⇗⇘➚➘]/.test(ch)){
+      const pos=Math.min(100,Math.round(100*at/total));
+      const pitch=/[↑↗⇗➚]/.test(ch)?'+2st':'-2st';
+      if(points[points.length-1].pos===pos)points[points.length-1].pitch=pitch;
+      else points.push({pos,pitch});
+     }else at++;
+    }
+    if(points[points.length-1].pos<100)points.push({pos:100,pitch:points[points.length-1].pitch});
+    const contour=points.map(p=>'('+p.pos+'%,'+p.pitch+')').join(' ');
+    const rate=Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2);
+    return '<prosody rate="'+rate+'" contour="'+contour+'">'+spoken+'</prosody>';
    }
    return markedText(c.text,fullText,c.position);
   }).join('');
