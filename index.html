@@ -278,8 +278,12 @@ function styledSpeech(xml,pitch=0){
 function pronunciationSpeech(surface,notation,baseline){
  // Handle Word arrows as accent boundaries and never send arrows to Azure.
  const arrow=/[↑↓↗↘⇗⇘➚➘]/;
- const segments=[];let piece='',offset=0;
- for(const ch of Array.from(notation.replace(/[\uFE0E\uFE0F]/g,''))){
+ const chars=Array.from(notation.replace(/[\uFE0E\uFE0F]/g,''));
+ const firstArrow=chars.find(ch=>arrow.test(ch));
+ // A downward marker means the preceding mora is high; an upward marker means low.
+ const initialPitch=firstArrow?(/[↑↗⇗➚]/.test(firstArrow)?-2:2):0;
+ const segments=[];let piece='',offset=initialPitch;
+ for(const ch of chars){
   if(arrow.test(ch)){
    if(piece){segments.push({text:piece,pitch:offset});piece='';}
    offset=/[↑↗⇗➚]/.test(ch)?2:-2;
@@ -290,9 +294,9 @@ function pronunciationSpeech(surface,notation,baseline){
  if(segments.length===1){
   return styledSpeech('<sub alias="'+escapeXml(segments[0].text)+'">'+escapeXml(surface)+'</sub>',baseline+segments[0].pitch);
  }
- // Multiple arrows are represented with sequential supported pitch elements.
- // This can alter phrasing, but avoids unsupported word-level contour attributes.
- return segments.map(seg=>styledSpeech(escapeXml(seg.text),baseline+seg.pitch)).join('');
+ // Preserve the earlier successful pattern: +2st for さい, -2st for けん.
+ // Reading segments use sub aliases so that Azure knows each segment's pronunciation.
+ return segments.map(seg=>styledSpeech('<sub alias="'+escapeXml(seg.text)+'">'+escapeXml(seg.text)+'</sub>',baseline+seg.pitch)).join('');
 }
 function buildSsml(segments,mode){
  const chars=[];
