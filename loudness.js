@@ -131,5 +131,54 @@ window.RichLoudness = (() => {
     let o=44;for(let i=0;i<count;i++)for(let c=0;c<n;c++){const x=Math.max(-1,Math.min(1,channels[c][i]));v.setInt16(o,x<0?Math.round(x*32768):Math.round(x*32767),true);o+=2}
     return new Blob([buf],{type:'audio/wav'});
   }
-  return {process,measure};
+  // Browser port of preliminary experiment rich_voice_full.py:
+  // synthesize ordinary/bold chunks separately, normalize each chunk to
+  // -25/-5 approximate LUFS, then concatenate with pauses.
+  function processSplitChunks(chunks,options={}) {
+    const rate=chunks[0]?.buffer?.sampleRate;
+    if(!rate||!chunks.length)throw Error('合成した音声がありません。');
+    if(chunks.some(c=>!c.buffer||c.buffer.sampleRate!==rate))throw Error('音声のサンプルレートが一致しません。');
+    const targetNormal=-25,targetBold=-5,margin=Math.max(0,Math.min(1000,Number(options.pauseMs)||0));
+    const pad=Math.round(rate*0.012),pauseSamples=Math.round(rate*margin/1000);
+    const processed=[];let total=0;
+    for(const chunk of chunks){
+      const buf=chunk.buffer,mono=new Float32Array(buf.length);
+      for(let channel=0;channel<buf.numberOfChannels;channel++){
+        const pcm=buf.getChannelData(channel);
+        for(let i=0;i<mono.length;i++)mono[i]+=pcm[i]/buf.numberOfChannels;
+      }
+      // Conservative trim: preserve 12 ms on both sides of voiced audio.
+      let first=-1,last=-1;
+      for(let i=0;i<mono.length;i++)if(Math.abs(mono[i])>55/32768){if(first<0)first=i;last=i;}
+      if(first<0)throw Error('合成された区間が無音です: '+String(chunk.text).slice(0,20));
+      const a=Math.max(0,first-pad),b=Math.min(mono.length,last+pad+1),signal=mono.slice(a,b);
+      // Match preliminary experiment: repeat short samples only for measurement.
+      let measured=measure(signal,rate,0,signal.length/rate);
+      if(signal.length<Math.round(rate*.6)){
+        const repeated=new Float32Array(Math.ceil(rate*.6/signal.length)*signal.length);
+        for(let k=0;k<repeated.length;k++)repeated[k]=signal[k%signal.length];
+        measured=measure(repeated,rate,0,repeated.length/rate);
+      }
+      if(!Number.isFinite(measured))throw Error('ラウドネスを測定できません: '+String(chunk.text).slice(0,20));
+      const target=chunk.bold?targetBold:targetNormal;
+      const gain=Math.pow(10,(target-measured)/20);
+      if(!Number.isFinite(gain)||gain>100000)throw Error('音量補正値が大きすぎます: '+String(chunk.text).slice(0,20));
+      const insertPause=processed.length>0&&(chunk.bold||processed[processed.length-1].bold);
+      if(insertPause)total+=pauseSamples;
+      processed.push({text:chunk.text,bold:chunk.bold,data:signal,gain,start:total/rate,end:(total+signal.length)/rate,insertPause});
+      total+=signal.length;
+    }
+    const final=new Float32Array(total);
+    for(const part of processed){
+      let pos=Math.round(part.start*rate);
+      for(let i=0;i<part.data.length;i++)final[pos+i]=part.data[i]*part.gain;
+    }
+    let peak=0;for(let i=0;i<final.length;i++)peak=Math.max(peak,Math.abs(final[i]));
+    const limit=Math.pow(10,-1/20);
+    const correction=peak>limit?limit/peak:1;
+    if(correction<1)for(let i=0;i<final.length;i++)final[i]*=correction;
+    return {audio:encodeWav([final],rate),segments:processed.map(({text,bold,start,end})=>({text,bold,start,end})),
+      boldCount:processed.filter(c=>c.bold).length,peakReductionDb:20*Math.log10(correction),duration:total/rate};
+  }
+  return {process,measure,processSplitChunks};
 })();
