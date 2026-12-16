@@ -267,6 +267,14 @@ function markedText(text,fullText,baseOffset){
  }
  return output;
 }
+function styleSpeech(content,withPitch){
+ // Keep Azure bookmarks and breaks outside prosody elements.
+ const rate=Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2);
+ const pitch=Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0));
+ const open='<prosody rate="'+rate+'"'+(withPitch?' pitch="+'+pitch+'st"':'')+'>';
+ return content.split(/(<break\s+time="\d+ms"\s*\/>)/g)
+  .filter(Boolean).map(part=>part.startsWith('<break ')?part:open+part+'</prosody>').join('');
+}
 function buildSsml(segments,mode){
  const chars=[];
  for(const seg of segments)for(const ch of seg.text)chars.push({ch,bold:seg.bold});
@@ -308,13 +316,13 @@ function buildSsml(segments,mode){
    const k=boldCount++;
    emphasisNames.push(run.chunks.map(c=>c.text).join('').trim().slice(0,120));
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
-   const spoken=mode==='pitch'?'<prosody pitch="+'+Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0))+'st">'+content+'</prosody>':content;
+   const spoken=styleSpeech(content,mode==='pitch');
    parts.push('<bookmark mark="begin_'+k+'"/>'+spoken+'<bookmark mark="end_'+k+'"/>');
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
-  }else parts.push(content);
+  }else parts.push(styleSpeech(content,false));
  }
  E('emphasisCount').textContent='太字の強調箇所：'+boldCount+'か所／読み方の指定：'+annotations+'か所／読み方辞書：'+readings.length+'件';
- return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'"><prosody rate="'+Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2)+'">'+parts.join('')+'</prosody></voice></speak>',count:boldCount,emphasisNames};
+ return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>',count:boldCount,emphasisNames};
 }
 function refreshMode(){
  const mode=E('mode').value;
