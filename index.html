@@ -27,8 +27,8 @@
 <label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions"><label for="strategy">ラウドネスの調整方式</label><select id="strategy"><option value="relative">相対強調</option><option value="unified">ラウドネス統一</option></select>
 <div id="relativeOptions"><label for="difference">太字と通常部分の差（LU）</label><input id="difference" type="number" min="0" max="30" value="20" step="1"></div>
-<div id="unifiedOptions" style="display:none" class="grid"><div><label for="normalTarget">通常部分の目標ラウドネス（LUFS）</label><input id="normalTarget" type="number" min="-50" max="-5" value="-25"></div><div><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"></div></div>
-<p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
+<div id="unifiedOptions" style="display:none"><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"><p>通常部分は原音の音量を維持します。</p></div>
+<p>通常部分の音量は変更せず、太字部分だけ増幅します。強調箇所のピークが -1 dBFS を超えない範囲に制限します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
 <details style="margin-top:12px"><summary>ラウドネス強調区間の位置を補正</summary><p>強調が実際の発話より早い場合は、正の値を入力して後ろにずらしてください。合成音声を再生成すると反映されます。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="0"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値はいずれも0ms。正の値は遅く、負の値は早く移動します。</p></details>
@@ -357,7 +357,7 @@ E('mode').onchange=refreshMode;
 refreshMode();
 E('strategy').onchange=()=>{
  E('relativeOptions').style.display=E('strategy').value==='relative'?'block':'none';
- E('unifiedOptions').style.display=E('strategy').value==='unified'?'grid':'none';
+ E('unifiedOptions').style.display=E('strategy').value==='unified'?'block':'none';
 };
 E('generate').onclick=()=>{
  if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
@@ -365,6 +365,7 @@ E('generate').onclick=()=>{
  const mode=E('mode').value,segments=readEmphasis(),ssml=buildSsml(segments,mode);
  if(mode==='volume'&&!window.RichLoudness){E('notice').textContent='音声処理ライブラリを読み込めませんでした';return}
  setGeneratedWav(null,mode);
+ originalSynthWav=null;E('reprocessLoudness').disabled=true;
  E('generate').disabled=true;E('notice').textContent='合成中…';
  try{
   const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
@@ -429,7 +430,7 @@ function draw(id){const cv=E(id+'Wave'),c=cv.getContext('2d'),d=audioData[id];c.
 const max=Math.max(.02,...d.peaks);c.fillStyle='#d67d43';d.peaks.forEach((p,i)=>{let h=p/max*100;c.fillRect(i,55-h/2,1,Math.max(1,h))});
 if(E(id).duration){c.fillStyle='#43302b';c.fillRect(E(id).currentTime/E(id).duration*650,0,2,110)}}
 const fmt=t=>Number.isFinite(t)?String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0'):'00:00';
-for(const id of ['human','synth']){E(id+'File').onchange=e=>{if(e.target.files[0]){if(id==='synth')setGeneratedWav(null,E('mode').value);loadAudio(id,e.target.files[0])}};
+for(const id of ['human','synth']){E(id+'File').onchange=e=>{if(e.target.files[0]){if(id==='synth'){setGeneratedWav(null,E('mode').value);originalSynthWav=null;E('reprocessLoudness').disabled=true}loadAudio(id,e.target.files[0])}};
 E(id+'Wave').onclick=e=>{if(E(id).duration){let r=e.target.getBoundingClientRect();E(id).currentTime=(e.clientX-r.left)/r.width*E(id).duration}};
 E(id).ontimeupdate=()=>{E(id+'Time').textContent=fmt(E(id).currentTime)+' / '+fmt(E(id).duration);draw(id)};
 E(id+'Back').onclick=()=>E(id).currentTime=Math.max(0,E(id).currentTime-10);E(id+'Reset').onclick=()=>E(id).currentTime=0}
