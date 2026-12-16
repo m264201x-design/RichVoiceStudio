@@ -27,8 +27,8 @@
 <label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions"><label for="strategy">ラウドネスの調整方式</label><select id="strategy"><option value="relative">相対強調</option><option value="unified">ラウドネス統一</option></select>
 <div id="relativeOptions"><label for="difference">太字と通常部分の差（LU）</label><input id="difference" type="number" min="0" max="30" value="20" step="1"></div>
-<div id="unifiedOptions" style="display:none"><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"><p>通常部分は原音の音量を維持します。</p></div>
-<p>通常部分の音量は変更せず、太字部分だけ増幅します。強調箇所のピークが -1 dBFS を超えない範囲に制限します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。</p></div>
+<div id="unifiedOptions" style="display:none"><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"><p>通常部分は個別には補正しませんが、音割れ防止の全体音量補正が入る場合があります。</p></div>
+<p>強調区間と通常区間のラウドネス差を調整し、音割れ防止のため必要に応じて音声全体の音量を下げます。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
 <details style="margin-top:12px"><summary>ラウドネス強調区間の位置を補正</summary><p>強調の開始が全体的に少し早い場合に、全強調箇所の開始位置を一括補正します。初期設定では100ms遅らせます。変更後は音声を再生成してください。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="100"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値は開始＋100ms・終了0msです。すべての強調箇所に一括適用します。正の値は遅く、負の値は早く移動します。</p></details>
@@ -413,7 +413,7 @@ E('generate').onclick=()=>{
     const result=RichLoudness.process(buffer,corrected,opts);
     await loadAudio('synth',result.audio);
     setGeneratedWav(result.audio,mode);
-    E('notice').textContent='ラウドネス加工完了：'+result.boldCount+'か所。通常部分は加工していません。'+(result.limitedCount?'ピーク超過を避けるため'+result.limitedCount+'か所の強調量を制限しました。':'');
+    E('notice').textContent='ラウドネス加工完了：'+result.boldCount+'か所。'+(result.peakReductionDb < -0.05?'ピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB（音声全体を調整）':'ピーク補正不要');
    }catch(err){E('notice').textContent='加工エラー：'+String(err.message||err)+'。未加工音声を表示します。';await loadAudio('synth',new Blob([r.audioData],{type:'audio/wav'}))}
    finally{E('generate').disabled=false}
   },e=>{synth.close();E('generate').disabled=false;E('notice').textContent='合成エラー: '+String(e)});
@@ -526,7 +526,7 @@ E('reprocessLoudness').onclick=async()=>{
   const filename=E('wavFilename').value;
   setGeneratedWav(result.audio,'volume');
   E('wavFilename').value=filename;
-  E('reprocessNotice').textContent='修正した'+result.boldCount+'か所で再加工しました。通常部分は未加工です。';
+  E('reprocessNotice').textContent='修正した'+result.boldCount+'か所で再加工しました。'+(result.peakReductionDb < -0.05?'ピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB':'ピーク補正不要');
   render();
  }catch(error){E('reprocessNotice').textContent='再加工エラー：'+String(error.message||error)}
  finally{button.disabled=false}
