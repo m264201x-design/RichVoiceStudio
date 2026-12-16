@@ -286,7 +286,7 @@ function pronunciationSpeech(surface,notation,baseline){
  for(const ch of chars){
   if(arrow.test(ch)){
    if(piece){segments.push({text:piece,pitch:offset});piece='';}
-   offset=/[↑↗⇗➚]/.test(ch)?2:-2;
+   offset=/[↑↗⇗➚]/.test(ch)?2:-1;
   }else piece+=ch;
  }
  if(piece)segments.push({text:piece,pitch:offset});
@@ -294,7 +294,7 @@ function pronunciationSpeech(surface,notation,baseline){
  if(segments.length===1){
   return styledSpeech('<sub alias="'+escapeXml(segments[0].text)+'">'+escapeXml(surface)+'</sub>',baseline+segments[0].pitch);
  }
- // Preserve the earlier successful pattern: +2st for さい, -2st for けん.
+ // Retain +2st for さい while reducing the fall to -1st to avoid muffling けん.
  // Reading segments use sub aliases so that Azure knows each segment's pronunciation.
  return segments.map(seg=>styledSpeech('<sub alias="'+escapeXml(seg.text)+'">'+escapeXml(seg.text)+'</sub>',baseline+seg.pitch)).join('');
 }
