@@ -386,8 +386,7 @@ E('generate').onclick=()=>{
     const opts={strategy:E('strategy').value,
      difference:Number(E('difference').value),
      normalTarget:Number(E('normalTarget').value),
-     boldTarget:Number(E('boldTarget').value),
-     fade:40};
+     boldTarget:Number(E('boldTarget').value)};
     const result=RichLoudness.process(buffer,corrected,opts);
     await loadAudio('synth',result.audio);
     setGeneratedWav(result.audio,mode);
