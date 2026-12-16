@@ -74,21 +74,11 @@ window.RichLoudness = (() => {
       const db=Number.isFinite(measured)?Math.max(-36,Math.min(36,target-measured)):0;
       return {...r,measured,target,db,gain:Math.pow(10,db/20)};
     });
-    const fade=Math.max(.005,Math.min(.12,opts.fade/1000));
     const sampleGain=new Float32Array(length);
-    // Smooth transitions around boundaries to avoid clicks.
+    // Apply gain directly at the annotated region boundaries, without a transition fade.
     for(let i=0;i<gainRegions.length;i++){
       const r=gainRegions[i],a=Math.max(0,Math.floor(r.start*rate)),b=Math.min(length,Math.ceil(r.end*rate));
       for(let j=a;j<b;j++)sampleGain[j]=r.gain;
-    }
-    for(let i=1;i<gainRegions.length;i++){
-      const boundary=Math.round(gainRegions[i].start*rate),half=Math.max(1,Math.round(fade*rate/2));
-      const from=gainRegions[i-1].gain,to=gainRegions[i].gain;
-      for(let j=Math.max(0,boundary-half);j<Math.min(length,boundary+half);j++){
-        const t=(j-(boundary-half))/(2*half);
-        const u=Math.max(0,Math.min(1,t));
-        sampleGain[j]=from+(to-from)*(u*u*(3-2*u));
-      }
     }
     let peak=0;
     const output=[];
