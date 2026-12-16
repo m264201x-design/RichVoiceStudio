@@ -28,12 +28,11 @@
 <div id="loudOptions"><label for="strategy">ラウドネスの調整方式</label><select id="strategy"><option value="relative">相対強調</option><option value="unified">ラウドネス統一</option></select>
 <div id="relativeOptions"><label for="difference">太字と通常部分の差（LU）</label><input id="difference" type="number" min="0" max="30" value="20" step="1"></div>
 <div id="unifiedOptions" style="display:none" class="grid"><div><label for="normalTarget">通常部分の目標ラウドネス（LUFS）</label><input id="normalTarget" type="number" min="-50" max="-5" value="-25"></div><div><label for="boldTarget">太字の目標ラウドネス（LUFS）</label><input id="boldTarget" type="number" min="-50" max="0" value="-5"></div></div>
-<label for="fade">切り替え時間（ミリ秒）</label><input id="fade" type="number" min="5" max="120" value="40" step="5">
 <p>波形にラウドネス差を付け、最大ピークを -1 dBFS 以下に補正します。測定値はLUFSの近似値で、厳密なEBU R128測定ではありません。ピーク補正後は指定LUFSに届かない場合があります。</p></div>
 <div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
 <details style="margin-top:12px"><summary>ラウドネス強調区間の位置を補正</summary><p>強調が実際の発話より早い場合は、正の値を入力して後ろにずらしてください。合成音声を再生成すると反映されます。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="0"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値はいずれも0ms。正の値は遅く、負の値は早く移動します。</p></details>
-<div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="50"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は50msで、強調なし条件でも同じ設定を使います。</p></div>
+<div><label for="pauseDuration">文末・強調語句前後の間（ミリ秒）</label><input id="pauseDuration" type="number" min="0" max="1000" step="10" value="10"><p>文末と強調語句の前後に、同じ長さの間を入れます。初期値は10msで、強調なし条件でも同じ設定を使います。</p></div>
 <details style="margin-top:10px"><summary>読み方の修正（原稿の表記は変更しません）</summary>
 <p>読み間違える語句と、実際に読ませたい読み方を登録してください。例：「消滅時効」→「しょうめつじこう」。同じ表記が出現する箇所すべてに適用します。設定はこのブラウザに保存されます。</p>
 <div class="grid"><div><label for="pronunciationWord">原稿の語句</label><input id="pronunciationWord" type="text" placeholder="消滅時効"></div><div><label for="pronunciationReading">読み方（ひらがな・カタカナなど）</label><input id="pronunciationReading" type="text" placeholder="しょうめつじこう"></div></div>
@@ -388,7 +387,7 @@ E('generate').onclick=()=>{
      difference:Number(E('difference').value),
      normalTarget:Number(E('normalTarget').value),
      boldTarget:Number(E('boldTarget').value),
-     fade:Number(E('fade').value)};
+     fade:40};
     const result=RichLoudness.process(buffer,corrected,opts);
     await loadAudio('synth',result.audio);
     setGeneratedWav(result.audio,mode);
@@ -438,7 +437,7 @@ let actions=document.createElement('td'),b=document.createElement('button');b.te
 E('export').onclick=()=>{const lines=[['強調箇所','肉声開始秒','肉声終了秒','合成開始秒','合成終了秒'],...marks.map(m=>[m.name,m.humanStart,m.humanEnd,m.synthStart,m.synthEnd])];
 const csv='\ufeff'+lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='richvoice-timings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
 
-const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','fade','pitchSemitones','pauseDuration','speechRate','emphasisStartOffset','emphasisEndOffset','geminiModel','wavFilename'];
+const PROJECT_FIELDS=['region','voice','mode','strategy','difference','normalTarget','boldTarget','pitchSemitones','pauseDuration','speechRate','emphasisStartOffset','emphasisEndOffset','geminiModel','wavFilename'];
 function projectValue(id){
  const el=E(id);return el.type==='checkbox'?el.checked:el.value;
 }
