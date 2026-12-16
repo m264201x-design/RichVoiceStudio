@@ -22,7 +22,7 @@
 </details>
 </section>
 <section class="card"><h2>プロジェクトの保存・読み込み</h2><p>原稿、太字、読み方指定、音声合成の設定、強調箇所の時刻をJSONファイルに保存します。APIキーとWAV音声そのものは保存しません。必要な音声は別途WAVで保存してください。</p><button type="button" class="primary" id="projectSave">プロジェクトを保存（JSON）</button><button type="button" id="projectOpen">プロジェクトを読み込む</button><input type="file" id="projectInput" accept=".json,application/json" hidden><span id="projectStatus" role="status" style="font-size:13px"></span></section>
-<section class="card"><h2>02 Azure Speech</h2><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
+<section class="card" style="padding:0"><details id="azureSettings" style="padding:22px"><summary style="cursor:pointer;font-size:18px;font-weight:700">02 Azure Speech</summary><div style="padding-top:12px"><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" value="japaneast" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
 <label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions"><label for="strategy">ラウドネスの調整方式</label><select id="strategy"><option value="relative">相対強調</option><option value="unified">ラウドネス統一</option></select>
@@ -40,7 +40,7 @@
 <div class="scroller"><table><thead><tr><th>原稿の表記</th><th>読み方</th><th>操作</th></tr></thead><tbody id="pronunciationRows"></tbody></table></div>
 </details>
 <p id="emphasisCount" aria-live="polite"></p>
-<button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></section>
+<button class="primary" id="generate">合成音声を作成</button><span id="notice">未生成</span></div></details></section>
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
 <div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
 <div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button><label for="wavFilename">WAVファイル名</label><input id="wavFilename" type="text" value="RichVoiceStudio_ラウドネス" maxlength="150" placeholder="保存するファイル名（拡張子不要）"><button type="button" class="primary" id="downloadWav" disabled>WAVをダウンロード</button><p id="wavNotice" role="status">合成音声を生成すると保存できます。</p></div></div></section>
@@ -265,6 +265,35 @@ function markedText(text,fullText,baseOffset){
  }
  return output;
 }
+function speechRate(){
+ return Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2);
+}
+function styledSpeech(xml,pitch=0){
+ const n=Math.max(-9,Math.min(9,pitch));
+ const attr=n? ' pitch="'+(n>0?'+':'')+Number(n.toFixed(2))+'st"':'';
+ const tag='<prosody rate="'+speechRate()+'"'+attr+'>';
+ return xml.split(/(<break\s+time="\d+ms"\s*\/>)/g)
+  .filter(Boolean).map(part=>part.startsWith('<break ')?part:tag+part+'</prosody>').join('');
+}
+function pronunciationSpeech(surface,notation,baseline){
+ // Handle Word arrows as accent boundaries and never send arrows to Azure.
+ const arrow=/[↑↓↗↘⇗⇘➚➘]/;
+ const segments=[];let piece='',offset=0;
+ for(const ch of Array.from(notation.replace(/[\uFE0E\uFE0F]/g,''))){
+  if(arrow.test(ch)){
+   if(piece){segments.push({text:piece,pitch:offset});piece='';}
+   offset=/[↑↗⇗➚]/.test(ch)?2:-2;
+  }else piece+=ch;
+ }
+ if(piece)segments.push({text:piece,pitch:offset});
+ if(!segments.length)return '';
+ if(segments.length===1){
+  return styledSpeech('<sub alias="'+escapeXml(segments[0].text)+'">'+escapeXml(surface)+'</sub>',baseline+segments[0].pitch);
+ }
+ // Multiple arrows are represented with sequential supported pitch elements.
+ // This can alter phrasing, but avoids unsupported word-level contour attributes.
+ return segments.map(seg=>styledSpeech(escapeXml(seg.text),baseline+seg.pitch)).join('');
+}
 function buildSsml(segments,mode){
  const chars=[];
  for(const seg of segments)for(const ch of seg.text)chars.push({ch,bold:seg.bold});
@@ -294,39 +323,20 @@ function buildSsml(segments,mode){
  const wPause=positivePause('pauseDuration',1000);
  let boldCount=0;const parts=[],emphasisNames=[];
  for(const run of runs){
-  const content=run.chunks.map(c=>{
-   if(c.reading){
-    // Word annotations are interpreted for all words, with no word-specific rules.
-    const reading=c.reading.replace(/[↑↗↓↘]/g,'');
-    if(!/[↑↗↓↘]/.test(c.reading))
-     return '<sub alias="'+escapeXml(reading)+'">'+escapeXml(c.text)+'</sub>';
-    const count=Array.from(reading).length;
-    const points=[{position:0,pitch:'0st'}];
-    let position=0;
-    for(const ch of Array.from(c.reading)){
-     if(/[↑↗↓↘]/.test(ch)){
-      const percent=Math.min(100,Math.max(0,Math.round(position/Math.max(1,count)*100)));
-      const pitch=/[↑↗]/.test(ch)?'+2st':'-2st';
-      if(points[points.length-1].position===percent)points[points.length-1].pitch=pitch;
-      else points.push({position:percent,pitch});
-     }else position++;
-    }
-    const contour=points.map(p=>'('+p.position+'%,'+p.pitch+')').join(' ');
-    return '<prosody contour="'+contour+'"><sub alias="'+escapeXml(reading)+'">'+escapeXml(c.text)+'</sub></prosody>';
-   }
-   return markedText(c.text,fullText,c.position);
-  }).join('');
+  const baseline=run.bold&&mode==='pitch'?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0;
+  const content=run.chunks.map(c=>c.reading
+   ?pronunciationSpeech(c.text,c.reading,baseline)
+   :styledSpeech(markedText(c.text,fullText,c.position),baseline)).join('');
   if(run.bold&&run.chunks.some(c=>c.text.trim())){
    const k=boldCount++;
    emphasisNames.push(run.chunks.map(c=>c.text).join('').trim().slice(0,120));
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
-   const spoken=mode==='pitch'?'<prosody pitch="+'+Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0))+'st">'+content+'</prosody>':content;
-   parts.push('<bookmark mark="begin_'+k+'"/>'+spoken+'<bookmark mark="end_'+k+'"/>');
+   parts.push('<bookmark mark="begin_'+k+'"/>'+content+'<bookmark mark="end_'+k+'"/>');
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
   }else parts.push(content);
  }
  E('emphasisCount').textContent='太字の強調箇所：'+boldCount+'か所／読み方の指定：'+annotations+'か所／読み方辞書：'+readings.length+'件';
- return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'"><prosody rate="'+Math.max(0.5,Math.min(2,Number(E('speechRate').value)||0.95)).toFixed(2)+'">'+parts.join('')+'</prosody></voice></speak>',count:boldCount,emphasisNames};
+ return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>',count:boldCount,emphasisNames};
 }
 function refreshMode(){
  const mode=E('mode').value;
