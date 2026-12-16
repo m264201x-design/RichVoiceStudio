@@ -66,30 +66,41 @@ window.RichLoudness = (() => {
       return weighted/measurements.reduce((a,v)=>a+v.weight,0);
     }
     const normalLevel=groupLevel(normal);
-    const targetNormal=opts.strategy==='unified'?opts.normalTarget:normalLevel;
+    // Normal portions must remain bit-for-bit unchanged in amplitude.
+    // Only emphasized regions receive gain; limit the gain in each emphasized
+    // interval so we never need to lower the volume of the entire recording.
     const targetBold=opts.strategy==='unified'?opts.boldTarget:normalLevel+opts.difference;
+    const ceiling=Math.pow(10,-1/20);
+    let limited=0;
     const gainRegions=regions.map(r=>{
+      if(!r.bold)return {...r,measured:null,target:null,db:0,gain:1};
       const measured=measure(mono,rate,r.start,r.end);
-      const target=r.bold?targetBold:targetNormal;
-      const db=Number.isFinite(measured)?Math.max(-36,Math.min(36,target-measured)):0;
-      return {...r,measured,target,db,gain:Math.pow(10,db/20)};
+      const target=targetBold;
+      const requestedDb=Number.isFinite(measured)?Math.max(-36,Math.min(36,target-measured)):0;
+      const wantedGain=Math.pow(10,requestedDb/20);
+      const a=Math.max(0,Math.floor(r.start*rate)),b=Math.min(length,Math.ceil(r.end*rate));
+      let localPeak=0;
+      for(let ch=0;ch<buffer.numberOfChannels;ch++){
+        const samples=buffer.getChannelData(ch);
+        for(let j=a;j<b;j++)localPeak=Math.max(localPeak,Math.abs(samples[j]));
+      }
+      const safeGain=localPeak>0?ceiling/localPeak:wantedGain;
+      const gain=Math.min(wantedGain,safeGain);
+      if(gain<wantedGain)limited++;
+      return {...r,measured,target,db:20*Math.log10(Math.max(gain,1e-12)),gain};
     });
-    const sampleGain=new Float32Array(length);
-    // Apply gain directly at the annotated region boundaries, without a transition fade.
-    for(let i=0;i<gainRegions.length;i++){
-      const r=gainRegions[i],a=Math.max(0,Math.floor(r.start*rate)),b=Math.min(length,Math.ceil(r.end*rate));
-      for(let j=a;j<b;j++)sampleGain[j]=r.gain;
-    }
-    let peak=0;
     const output=[];
-    for(let c=0;c<buffer.numberOfChannels;c++){
-      const input=buffer.getChannelData(c),out=new Float32Array(length);
-      for(let j=0;j<length;j++){const v=input[j]*sampleGain[j];out[j]=v;peak=Math.max(peak,Math.abs(v));}
-      output.push(out);
+    for(let ch=0;ch<buffer.numberOfChannels;ch++)output.push(new Float32Array(buffer.getChannelData(ch)));
+    // No transition fade: edit only samples within the marked emphasized intervals.
+    for(const r of gainRegions){
+      if(!r.bold)continue;
+      const a=Math.max(0,Math.floor(r.start*rate)),b=Math.min(length,Math.ceil(r.end*rate));
+      for(let ch=0;ch<output.length;ch++){
+        const arr=output[ch];
+        for(let j=a;j<b;j++)arr[j]*=r.gain;
+      }
     }
-    const ceiling=Math.pow(10,-1/20),scale=peak>ceiling?ceiling/peak:1;
-    if(scale<1)for(const out of output)for(let j=0;j<length;j++)out[j]*=scale;
-    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel};
+    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:0,limitedCount:limited,boldCount:bolds.length,normalLevel};
   }
   function encodeWav(channels,rate){
     const count=channels[0].length,n=channels.length,bytes=44+count*n*2,buf=new ArrayBuffer(bytes),v=new DataView(buf);
