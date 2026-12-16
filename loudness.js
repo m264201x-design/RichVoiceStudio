@@ -66,17 +66,19 @@ window.RichLoudness = (() => {
       return weighted/measurements.reduce((a,v)=>a+v.weight,0);
     }
     const normalLevel=groupLevel(normal);
-    // LU is a target difference in measured loudness, not a fixed dB gain.
-    // Leave ordinary regions at their original level, and adjust each bold
-    // region toward normalLevel + requested LU (approximate loudness measure).
-    const differenceLU=Number.isFinite(opts.difference)?Math.max(0,Math.min(30,opts.difference)):0;
-    const targetBold=opts.strategy==='unified'?opts.boldTarget:normalLevel+differenceLU;
+    if(!Number.isFinite(normalLevel))throw Error('通常部分のラウドネスを測定できません。');
+    const differenceLU=Number.isFinite(opts.difference)?opts.difference:20;
+    if(differenceLU!==20)throw Error('強調差は20 LUに固定されています。');
+    // A single whole-recording reference level is used for every bold region.
+    // The gain for each phrase is calculated from its own measured loudness.
+    const targetBold=normalLevel+20;
     const gainRegions=regions.map(r=>{
       const measured=measure(mono,rate,r.start,r.end);
-      const target=r.bold?targetBold:normalLevel;
-      const db=r.bold&&Number.isFinite(measured)&&Number.isFinite(target)
-        ?Math.max(-36,Math.min(36,target-measured)):0;
-      return {...r,measured,target,db,gain:Math.pow(10,db/20)};
+      if(!r.bold)return {...r,measured,target:normalLevel,db:0,gain:1};
+      if(!Number.isFinite(measured))throw Error('強調箇所のラウドネスを測定できません（'+r.start.toFixed(2)+'秒）。');
+      const db=targetBold-measured;
+      if(!Number.isFinite(db)||db>80||db< -80)throw Error('20 LU差を安全に設定できない強調箇所があります（'+r.start.toFixed(2)+'秒）。');
+      return {...r,measured,target:targetBold,db,gain:Math.pow(10,db/20)};
     });
     const sampleGain=new Float32Array(length);
     // Apply gain directly at the annotated region boundaries, without a transition fade.
@@ -91,9 +93,18 @@ window.RichLoudness = (() => {
       for(let j=0;j<length;j++){const v=input[j]*sampleGain[j];out[j]=v;peak=Math.max(peak,Math.abs(v));}
       output.push(out);
     }
+    // Verify the measured LU difference before peak normalization. Global
+    // normalization is a uniform gain and preserves these relative differences.
+    const verifiedMono=new Float32Array(length);
+    for(const out of output)for(let i=0;i<length;i++)verifiedMono[i]+=out[i]/output.length;
+    const verifiedNormal=groupLevel(normal);
+    const measuredDifferences=gainRegions.filter(r=>r.bold).map(r=>measure(verifiedMono,rate,r.start,r.end)-verifiedNormal);
+    const maxDeviation=measuredDifferences.reduce((max,v)=>Math.max(max,Math.abs(v-20)),0);
+    if(measuredDifferences.some(v=>!Number.isFinite(v))||maxDeviation>0.25)
+      throw Error('20 LU差を確認できません（最大誤差 '+maxDeviation.toFixed(2)+' LU）。');
     const ceiling=Math.pow(10,-1/20),scale=peak>ceiling?ceiling/peak:1;
     if(scale<1)for(const out of output)for(let j=0;j<length;j++)out[j]*=scale;
-    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel,requestedDifferenceLU:opts.strategy==='relative'?differenceLU:null};
+    return {audio:encodeWav(output,rate),regions:gainRegions,peakReductionDb:20*Math.log10(scale),boldCount:bolds.length,normalLevel,measuredDifferenceLU:measuredDifferences.length?measuredDifferences.reduce((a,b)=>a+b,0)/measuredDifferences.length:0,maxDifferenceErrorLU:maxDeviation};
   }
   function encodeWav(channels,rate){
     const count=channels[0].length,n=channels.length,bytes=44+count*n*2,buf=new ArrayBuffer(bytes),v=new DataView(buf);
