@@ -141,33 +141,49 @@ window.RichLoudness = (() => {
     const targetNormal=-25,targetBold=-5,margin=Math.max(0,Math.min(1000,Number(options.pauseMs)||0));
     const sentencePauseMs=Math.max(0,Math.min(1000,(options.sentencePauseMs==null?100:Number(options.sentencePauseMs))));
     const pad=Math.round(rate*0.012),pauseSamples=Math.round(rate*margin/1000),sentencePauseSamples=Math.round(rate*sentencePauseMs/1000);
-    const processed=[];let total=0;
-    for(const chunk of chunks){
-      const buf=chunk.buffer,mono=new Float32Array(buf.length);
-      for(let channel=0;channel<buf.numberOfChannels;channel++){
-        const pcm=buf.getChannelData(channel);
-        for(let i=0;i<mono.length;i++)mono[i]+=pcm[i]/buf.numberOfChannels;
+    // Use exactly the same measurement method for reference and pitch-raised speech.
+    function trimmedMono(buffer,label){
+      const mono=new Float32Array(buffer.length);
+      for(let channel=0;channel<buffer.numberOfChannels;channel++){
+        const pcm=buffer.getChannelData(channel);
+        for(let i=0;i<mono.length;i++)mono[i]+=pcm[i]/buffer.numberOfChannels;
       }
-      // Conservative trim: preserve 12 ms on both sides of voiced audio.
       let first=-1,last=-1;
       for(let i=0;i<mono.length;i++)if(Math.abs(mono[i])>55/32768){if(first<0)first=i;last=i;}
-      if(first<0)throw Error('合成された区間が無音です: '+String(chunk.text).slice(0,20));
-      const a=Math.max(0,first-pad),b=Math.min(mono.length,last+pad+1),signal=mono.slice(a,b);
-      // Pitch-only chunks keep Azure's original amplitude. Do not normalize
-      // their loudness, otherwise pitch emphasis also becomes volume emphasis.
+      if(first<0)throw Error('合成された区間が無音です: '+String(label).slice(0,20));
+      const a=Math.max(0,first-pad),b=Math.min(mono.length,last+pad+1);
+      return mono.slice(a,b);
+    }
+    function chunkLoudness(signal,label){
+      if(!signal.length)throw Error('音声が空です: '+String(label).slice(0,20));
+      let measured;
+      if(signal.length<Math.round(rate*.6)){
+        const repeated=new Float32Array(Math.ceil(rate*.6/signal.length)*signal.length);
+        for(let k=0;k<repeated.length;k++)repeated[k]=signal[k%signal.length];
+        measured=measure(repeated,rate,0,repeated.length/rate);
+      }else measured=measure(signal,rate,0,signal.length/rate);
+      if(!Number.isFinite(measured))throw Error('ラウドネスを測定できません: '+String(label).slice(0,20));
+      return measured;
+    }
+    const processed=[];let total=0,pitchMatched=0,maxPitchDelta=0;
+    for(const chunk of chunks){
+      // Preserve the pitch-raised waveform, changing only its gain to match
+      // a separately synthesized zero-emphasis reading of the same phrase.
+      const signal=trimmedMono(chunk.buffer,chunk.text);
       let gain=1;
       if(options.normalizeLoudness!==false){
-        let measured=measure(signal,rate,0,signal.length/rate);
-        if(signal.length<Math.round(rate*.6)){
-          const repeated=new Float32Array(Math.ceil(rate*.6/signal.length)*signal.length);
-          for(let k=0;k<repeated.length;k++)repeated[k]=signal[k%signal.length];
-          measured=measure(repeated,rate,0,repeated.length/rate);
-        }
-        if(!Number.isFinite(measured))throw Error('ラウドネスを測定できません: '+String(chunk.text).slice(0,20));
         const target=chunk.bold?targetBold:targetNormal;
-        gain=Math.pow(10,(target-measured)/20);
-        if(!Number.isFinite(gain)||gain>100000)throw Error('音量補正値が大きすぎます: '+String(chunk.text).slice(0,20));
+        gain=Math.pow(10,(target-chunkLoudness(signal,chunk.text))/20);
+      }else if(chunk.bold&&options.matchPitchReference){
+        if(!chunk.referenceBuffer||chunk.referenceBuffer.sampleRate!==rate)
+          throw Error('通常音高の比較音声がありません: '+String(chunk.text).slice(0,20));
+        const reference=trimmedMono(chunk.referenceBuffer,chunk.text);
+        const delta=chunkLoudness(reference,chunk.text)-chunkLoudness(signal,chunk.text);
+        gain=Math.pow(10,delta/20);
+        pitchMatched++;
+        maxPitchDelta=Math.max(maxPitchDelta,Math.abs(delta));
       }
+      if(!Number.isFinite(gain)||gain>100000)throw Error('音量補正値が異常です: '+String(chunk.text).slice(0,20));
       const previous=processed[processed.length-1];
       const sentenceBoundary=previous&&/[。！？!?][\s\u3000]*$/.test(previous.text);
       // A full-stop pause is independent of the tiny emphasis-boundary gap.
@@ -187,7 +203,7 @@ window.RichLoudness = (() => {
     const correction=peak>limit?limit/peak:1;
     if(correction<1)for(let i=0;i<final.length;i++)final[i]*=correction;
     return {audio:encodeWav([final],rate),segments:processed.map(({text,bold,start,end})=>({text,bold,start,end})),
-      boldCount:processed.filter(c=>c.bold).length,peakReductionDb:20*Math.log10(correction),duration:total/rate};
+      boldCount:processed.filter(c=>c.bold).length,pitchMatched,maxPitchDelta,peakReductionDb:20*Math.log10(correction),duration:total/rate};
   }
   return {process,measure,processSplitChunks};
 })();
