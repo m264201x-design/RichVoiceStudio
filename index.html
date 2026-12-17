@@ -261,6 +261,15 @@ function markedText(text,fullText,baseOffset){
    output+='<sub alias="'+escapeXml(rule.reading)+'">'+escapeXml(rule.word)+'</sub>';
    i+=rule.word.length;continue;
   }
+  // Silent timing annotation for the no-emphasis timing-adjusted manuscript.
+  // Example: 〔間100〕 inserts 100 ms but is never spoken.
+  const silentPause=text.slice(i).match(/^〔間(\d{1,3})〕/);
+  if(silentPause){
+   const ms=Number(silentPause[1]);
+   if(ms>0)output+='<break time="'+ms+'ms"/>';
+   i+=silentPause[0].length;
+   continue;
+  }
   const c=text[i++];
   if(c==='\n'){output+='<break time="320ms"/>';continue}
   output+=escapeXml(c);
