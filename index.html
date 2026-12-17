@@ -284,12 +284,12 @@ function pronunciationSpeech(surface,notation,baseline){
  const chars=Array.from(notation.replace(/[\uFE0E\uFE0F]/g,''));
  const firstArrow=chars.find(ch=>arrow.test(ch));
  // A downward marker means the preceding mora is high; an upward marker means low.
- const initialPitch=firstArrow?(/[↑↗⇗➚]/.test(firstArrow)?-2:2):0;
+ const initialPitch=firstArrow?(/[↑↗⇗➚]/.test(firstArrow)?-0.5:0.5):0;
  const segments=[];let piece='',offset=initialPitch;
  for(const ch of chars){
   if(arrow.test(ch)){
    if(piece){segments.push({text:piece,pitch:offset});piece='';}
-   offset=/[↑↗⇗➚]/.test(ch)?0.5:-1;
+   offset=/[↑↗⇗➚]/.test(ch)?0.5:-0.5;
   }else piece+=ch;
  }
  if(piece)segments.push({text:piece,pitch:offset});
@@ -297,7 +297,7 @@ function pronunciationSpeech(surface,notation,baseline){
  if(segments.length===1){
   return styledSpeech('<sub alias="'+escapeXml(segments[0].text)+'">'+escapeXml(surface)+'</sub>',baseline+segments[0].pitch);
  }
- // Apply +0.5st for rising arrows and -1st for falling arrows.
+ // All arrows use the same 0.5-semitone magnitude, including the initial segment.
  // Reading segments use sub aliases so that Azure knows each segment's pronunciation.
  return segments.map(seg=>styledSpeech('<sub alias="'+escapeXml(seg.text)+'">'+escapeXml(seg.text)+'</sub>',baseline+seg.pitch)).join('');
 }
