@@ -352,7 +352,7 @@ function buildSsml(segments,mode){
   if(last&&last.bold===chunk.bold)last.chunks.push(chunk);
   else runs.push({bold:chunk.bold,chunks:[chunk]});
  }
- const wPause=10;
+ const wPause=mode==='pitch'?5:10;
  let boldCount=0;const parts=[],emphasisNames=[];
  for(const run of runs){
   const baseline=run.bold&&mode==='pitch'?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0;
@@ -375,7 +375,7 @@ function refreshMode(){
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
  E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字区間の音高をAzureのSSMLで変更し、分割合成後に同じラウドネス目標（−25 LUFS）に調整します。強調語句の境界には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -496,7 +496,7 @@ E('generate').onclick=()=>{
  if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
  if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
  const mode=E('mode').value,segments=readEmphasis();
- if(mode==='volume'||mode==='pitch'){
+ if(mode==='volume'){
   if(!window.RichLoudness?.processSplitChunks){E('notice').textContent='分割合成の音声処理ライブラリを読み込めませんでした';return}
   setGeneratedWav(null,mode);E('generate').disabled=true;
   synthesizeSplitCondition(segments,mode).catch(err=>{E('notice').textContent='分割合成エラー：'+String(err.message||err)}).finally(()=>{E('generate').disabled=false});
