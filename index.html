@@ -24,7 +24,7 @@
 <section class="card"><h2>プロジェクトの保存・読み込み</h2><p>原稿、太字、読み方指定、音声合成の設定、強調箇所の時刻をJSONファイルに保存します。APIキーとWAV音声そのものは保存しません。必要な音声は別途WAVで保存してください。</p><button type="button" class="primary" id="projectSave">プロジェクトを保存（JSON）</button><button type="button" id="projectOpen">プロジェクトを読み込む</button><input type="file" id="projectInput" accept=".json,application/json" hidden><span id="projectStatus" role="status" style="font-size:13px"></span></section>
 <section class="card" style="padding:0"><details id="azureSettings" style="padding:22px"><summary style="cursor:pointer;font-size:18px;font-weight:700">02 Azure Speech</summary><div style="padding-top:12px"><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" value="japaneast" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
-<label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし（従来）</button><button type="button" class="mode-button" data-mode="none_split" aria-pressed="false">強調なし（分割合成）</button><button type="button" class="mode-button" data-mode="none_no_gap" aria-pressed="false">強調なし（空白なし）</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし（従来）</option><option value="none_split">強調なし（分割合成）</option><option value="none_no_gap">強調なし（空白なし）</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
+<label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button><button type="button" class="mode-button" data-mode="none_no_gap" aria-pressed="false">強調なし（空白なし）</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option><option value="none_no_gap">強調なし（空白なし）</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions">
 <p><strong>通常部分とのラウドネス差：20 LU（固定）</strong></p>
 <p>予備実験の分割合成方式です。通常部分と太字部分を別々に合成し、各区間を通常−25 LUFS／太字−5 LUFSに調整してから結合します（差20 LU）。強調区間の時刻推定・手動補正は使いません。音割れを防ぐため最後に音声全体を補正する場合があります。測定値はブラウザ独自の近似値です。</p>
@@ -52,7 +52,7 @@
 <script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
 let generatedWav=null,originalSynthWav=null;
-const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',none:'RichVoiceStudio_強調なし',none_split:'RichVoiceStudio_強調なし_分割合成',none_no_gap:'RichVoiceStudio_強調なし_空白なし'};
+const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',none:'RichVoiceStudio_強調なし',none_no_gap:'RichVoiceStudio_強調なし_空白なし'};
 function setGeneratedWav(blob,mode){
  generatedWav=blob;
  E('downloadWav').disabled=!blob;
@@ -374,8 +374,8 @@ function refreshMode(){
  const mode=E('mode').value;
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
- E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='none_split'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'通常の音高で分割合成したWAVの太字区間だけを後処理で音高変更し、全区間を同じラウドネス目標（−25 LUFS）に調整して結合します。強調用のSSML音高タグは使いません。':mode==='none_split'?'音高条件と同じ区間・同じ音量・同じ間で分割合成し、音高加工はしません。連続生成時は元の合成音声も共有します。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='none_no_gap')?'none':'block';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'通常の音高で分割合成したWAVの太字区間だけを後処理で音高変更し、全区間を同じラウドネス目標（−25 LUFS）に調整して結合します。強調用のSSML音高タグは使いません。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -456,26 +456,26 @@ async function synthesizeSplitCondition(segments,mode){
   const chunks=[];
   // Pitch and the split control reuse the same decoded synthesis buffers,
   // making the unprocessed speech sample-identical across both conditions.
-  const shareAudio=mode==='pitch'||mode==='none_split';
+  const shareAudio=mode==='pitch';
   const cacheKey=shareAudio?JSON.stringify({xml:parts.map(p=>p.xml),region:E('region').value,voice:E('voice').value,rate:speechRate()}):null;
   if(shareAudio&&sharedSplitAudioCache?.key===cacheKey){
    E('notice').textContent='共通の分割合成音声を再利用中…';
    for(const chunk of sharedSplitAudioCache.chunks)chunks.push({...chunk});
   }else{
    for(let i=0;i<parts.length;i++){
-    E('notice').textContent=(mode==='pitch'?'音高':mode==='none_split'?'強調なし':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
+    E('notice').textContent=(mode==='pitch'?'音高':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
     const audio=await azureSpeakOne(synth,parts[i].xml);
     const buffer=await context.decodeAudioData(await audio.arrayBuffer());
     chunks.push({...parts[i],buffer});
    }
    if(shareAudio)sharedSplitAudioCache={key:cacheKey,chunks:chunks.map(c=>({...c}))};
   }
-  E('notice').textContent=mode==='pitch'?'音高強調の区間を結合中…':mode==='none_split'?'強調なしの区間を結合中…':'20 LU差で音量調整・結合中…';
+  E('notice').textContent=mode==='pitch'?'音高強調の区間を結合中…':'20 LU差で音量調整・結合中…';
   const result=RichLoudness.processSplitChunks(chunks,{
    pauseMs:10,
    sentencePauseMs:100,
    normalizeLoudness:true,
-   equalizeAllToNormal:mode==='pitch'||mode==='none_split',
+   equalizeAllToNormal:mode==='pitch',
    postPitchSemitones:mode==='pitch'?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0
   });
   // The timing log uses the actual concatenation sample positions.
@@ -485,7 +485,7 @@ async function synthesizeSplitCondition(segments,mode){
   setGeneratedWav(result.audio,mode);
   originalSynthWav=null;E('reprocessLoudness').disabled=true;
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
-  E('notice').textContent=(mode==='pitch'?'音高を加工して結合しました：':mode==='none_split'?'強調なしの分割合成が完了しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
+  E('notice').textContent=(mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
    (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch'?'太字区間のみ音高を加工し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
    (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'');
  }finally{
@@ -497,7 +497,7 @@ E('generate').onclick=()=>{
  if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
  if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
  const mode=E('mode').value,segments=readEmphasis();
- if(mode==='volume'||mode==='pitch'||mode==='none_split'){
+ if(mode==='volume'||mode==='pitch'){
   if(!window.RichLoudness?.processSplitChunks){E('notice').textContent='分割合成の音声処理ライブラリを読み込めませんでした';return}
   setGeneratedWav(null,mode);E('generate').disabled=true;
   synthesizeSplitCondition(segments,mode).catch(err=>{E('notice').textContent='分割合成エラー：'+String(err.message||err)}).finally(()=>{E('generate').disabled=false});
