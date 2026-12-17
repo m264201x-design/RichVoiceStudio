@@ -139,7 +139,8 @@ window.RichLoudness = (() => {
     if(!rate||!chunks.length)throw Error('合成した音声がありません。');
     if(chunks.some(c=>!c.buffer||c.buffer.sampleRate!==rate))throw Error('音声のサンプルレートが一致しません。');
     const targetNormal=-25,targetBold=-5,margin=Math.max(0,Math.min(1000,Number(options.pauseMs)||0));
-    const pad=Math.round(rate*0.012),pauseSamples=Math.round(rate*margin/1000);
+    const sentencePauseMs=Math.max(0,Math.min(1000,Number(options.sentencePauseMs)??240));
+    const pad=Math.round(rate*0.012),pauseSamples=Math.round(rate*margin/1000),sentencePauseSamples=Math.round(rate*sentencePauseMs/1000);
     const processed=[];let total=0;
     for(const chunk of chunks){
       const buf=chunk.buffer,mono=new Float32Array(buf.length);
@@ -163,8 +164,12 @@ window.RichLoudness = (() => {
       const target=chunk.bold?targetBold:targetNormal;
       const gain=Math.pow(10,(target-measured)/20);
       if(!Number.isFinite(gain)||gain>100000)throw Error('音量補正値が大きすぎます: '+String(chunk.text).slice(0,20));
-      const insertPause=processed.length>0&&(chunk.bold||processed[processed.length-1].bold);
-      if(insertPause)total+=pauseSamples;
+      const previous=processed[processed.length-1];
+      const sentenceBoundary=previous&&/[。！？!?][\s\u3000]*$/.test(previous.text);
+      // A full-stop pause is independent of the tiny emphasis-boundary gap.
+      // Avoid adding both pauses at the same boundary.
+      const insertPause=!!previous&&(chunk.bold||previous.bold);
+      if(previous)total+=sentenceBoundary?sentencePauseSamples:(insertPause?pauseSamples:0);
       processed.push({text:chunk.text,bold:chunk.bold,data:signal,gain,start:total/rate,end:(total+signal.length)/rate,insertPause});
       total+=signal.length;
     }
