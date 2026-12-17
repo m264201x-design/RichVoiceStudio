@@ -134,6 +134,80 @@ window.RichLoudness = (() => {
   // Browser port of preliminary experiment rich_voice_full.py:
   // synthesize ordinary/bold chunks separately, normalize each chunk to
   // -25/-5 approximate LUFS, then concatenate with pauses.
+  function pitchShiftPcm(input, semitones) {
+    // Phase-vocoder stretch followed by resampling. Keeps exactly the same
+    // sample count, unlike playbackRate changes. Applied to emphasized chunks only.
+    const st=Number(semitones);
+    if(!Number.isFinite(st)||Math.abs(st)<0.001)return input;
+    const ratio=Math.pow(2,st/12),nfft=1024,analysisHop=256;
+    const synthesisHop=Math.max(1,Math.round(analysisHop*ratio));
+    const actualStretch=synthesisHop/analysisHop;
+    const n=input.length,frames=Math.ceil((n-1)/analysisHop)+1;
+    const outLength=(frames-1)*synthesisHop+nfft;
+    const output=new Float32Array(outLength),weights=new Float32Array(outLength);
+    const real=new Float64Array(nfft),imag=new Float64Array(nfft);
+    const previous=new Float64Array(nfft/2+1),phases=new Float64Array(nfft/2+1);
+    const window=new Float64Array(nfft);
+    for(let i=0;i<nfft;i++)window[i]=0.5-0.5*Math.cos(2*Math.PI*i/(nfft-1));
+    function fft(inverse){
+      let j=0;
+      for(let i=1;i<nfft;i++){
+        let bit=nfft>>1;
+        for(;j&bit;bit>>=1)j^=bit;
+        j^=bit;
+        if(i<j){let t=real[i];real[i]=real[j];real[j]=t;t=imag[i];imag[i]=imag[j];imag[j]=t;}
+      }
+      for(let size=2;size<=nfft;size<<=1){
+        const angle=(inverse?2:-2)*Math.PI/size,wr=Math.cos(angle),wi=Math.sin(angle);
+        for(let start=0;start<nfft;start+=size){
+          let cr=1,ci=0;
+          for(let k=0;k<size/2;k++){
+            const a=start+k,b=a+size/2;
+            const tr=cr*real[b]-ci*imag[b],ti=cr*imag[b]+ci*real[b];
+            real[b]=real[a]-tr;imag[b]=imag[a]-ti;
+            real[a]+=tr;imag[a]+=ti;
+            const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr;
+          }
+        }
+      }
+      if(inverse)for(let i=0;i<nfft;i++){real[i]/=nfft;imag[i]/=nfft;}
+    }
+    for(let frame=0;frame<frames;frame++){
+      const start=frame*analysisHop,write=frame*synthesisHop;
+      for(let i=0;i<nfft;i++){real[i]=(input[start+i]||0)*window[i];imag[i]=0;}
+      fft(false);
+      for(let k=0;k<=nfft/2;k++){
+        const a=real[k],b=imag[k],mag=Math.hypot(a,b),phase=Math.atan2(b,a);
+        if(frame===0)phases[k]=phase;
+        else {
+          const expected=2*Math.PI*k*analysisHop/nfft;
+          let delta=phase-previous[k]-expected;
+          delta-=2*Math.PI*Math.round(delta/(2*Math.PI));
+          phases[k]+=(expected+delta)*actualStretch;
+        }
+        previous[k]=phase;
+        real[k]=mag*Math.cos(phases[k]);
+        imag[k]=mag*Math.sin(phases[k]);
+      }
+      imag[0]=0;imag[nfft/2]=0;
+      for(let k=1;k<nfft/2;k++){real[nfft-k]=real[k];imag[nfft-k]=-imag[k];}
+      fft(true);
+      for(let i=0;i<nfft;i++){
+        const w=window[i],p=write+i;
+        output[p]+=real[i]*w;
+        weights[p]+=w*w;
+      }
+    }
+    for(let i=0;i<outLength;i++)if(weights[i]>1e-8)output[i]/=weights[i];
+    const shifted=new Float32Array(n);
+    // Resample the lengthened pitch-preserving signal to original duration.
+    // This changes fundamental frequency while preserving phrase duration.
+    for(let i=0;i<n;i++){
+      const pos=i*actualStretch,j=Math.floor(pos),f=pos-j;
+      shifted[i]=(output[j]||0)*(1-f)+(output[j+1]||0)*f;
+    }
+    return shifted;
+  }
   function processSplitChunks(chunks,options={}) {
     const rate=chunks[0]?.buffer?.sampleRate;
     if(!rate||!chunks.length)throw Error('合成した音声がありません。');
@@ -169,10 +243,13 @@ window.RichLoudness = (() => {
     for(const chunk of chunks){
       // Preserve the pitch-raised waveform, changing only its gain to match
       // a separately synthesized zero-emphasis reading of the same phrase.
-      const signal=trimmedMono(chunk.buffer,chunk.text);
+      let signal=trimmedMono(chunk.buffer,chunk.text);
+      if(chunk.bold&&options.postPitchSemitones){
+        signal=pitchShiftPcm(signal,options.postPitchSemitones);
+      }
       let gain=1;
       if(options.normalizeLoudness!==false){
-        const target=chunk.bold?targetBold:targetNormal;
+        const target=options.equalizeAllToNormal?targetNormal:(chunk.bold?targetBold:targetNormal);
         gain=Math.pow(10,(target-chunkLoudness(signal,chunk.text))/20);
       }else if(chunk.bold&&options.matchPitchReference){
         if(!chunk.referenceBuffer||chunk.referenceBuffer.sampleRate!==rate)
