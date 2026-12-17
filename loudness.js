@@ -153,17 +153,21 @@ window.RichLoudness = (() => {
       for(let i=0;i<mono.length;i++)if(Math.abs(mono[i])>55/32768){if(first<0)first=i;last=i;}
       if(first<0)throw Error('合成された区間が無音です: '+String(chunk.text).slice(0,20));
       const a=Math.max(0,first-pad),b=Math.min(mono.length,last+pad+1),signal=mono.slice(a,b);
-      // Match preliminary experiment: repeat short samples only for measurement.
-      let measured=measure(signal,rate,0,signal.length/rate);
-      if(signal.length<Math.round(rate*.6)){
-        const repeated=new Float32Array(Math.ceil(rate*.6/signal.length)*signal.length);
-        for(let k=0;k<repeated.length;k++)repeated[k]=signal[k%signal.length];
-        measured=measure(repeated,rate,0,repeated.length/rate);
+      // Pitch-only chunks keep Azure's original amplitude. Do not normalize
+      // their loudness, otherwise pitch emphasis also becomes volume emphasis.
+      let gain=1;
+      if(options.normalizeLoudness!==false){
+        let measured=measure(signal,rate,0,signal.length/rate);
+        if(signal.length<Math.round(rate*.6)){
+          const repeated=new Float32Array(Math.ceil(rate*.6/signal.length)*signal.length);
+          for(let k=0;k<repeated.length;k++)repeated[k]=signal[k%signal.length];
+          measured=measure(repeated,rate,0,repeated.length/rate);
+        }
+        if(!Number.isFinite(measured))throw Error('ラウドネスを測定できません: '+String(chunk.text).slice(0,20));
+        const target=chunk.bold?targetBold:targetNormal;
+        gain=Math.pow(10,(target-measured)/20);
+        if(!Number.isFinite(gain)||gain>100000)throw Error('音量補正値が大きすぎます: '+String(chunk.text).slice(0,20));
       }
-      if(!Number.isFinite(measured))throw Error('ラウドネスを測定できません: '+String(chunk.text).slice(0,20));
-      const target=chunk.bold?targetBold:targetNormal;
-      const gain=Math.pow(10,(target-measured)/20);
-      if(!Number.isFinite(gain)||gain>100000)throw Error('音量補正値が大きすぎます: '+String(chunk.text).slice(0,20));
       const previous=processed[processed.length-1];
       const sentenceBoundary=previous&&/[。！？!?][\s\u3000]*$/.test(previous.text);
       // A full-stop pause is independent of the tiny emphasis-boundary gap.
