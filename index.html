@@ -375,7 +375,7 @@ function refreshMode(){
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
  E('legacyTimingOptions').style.display=(mode==='volume'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字部分だけAzureのSSMLで音高を変更します。ラウドネス加工は行いません。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字部分と通常部分を分けて合成し、太字部分だけ音高を変更して結合します。強調語句の前後には設定した短い間を設けます。ラウドネス加工は行いません。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -390,7 +390,7 @@ E('strategy').onchange=()=>{
 };
 // Preliminary-experiment 20 LU mode: synthesize each styled chunk separately.
 // No bookmark-timing guesswork and no manual correction of word boundaries.
-function buildPreliminaryChunks(segments){
+function buildPreliminaryChunks(segments,mode='volume'){
  const chars=[];
  for(const seg of segments)for(const ch of seg.text)chars.push({ch,bold:seg.bold});
  const full=chars.map(c=>c.ch).join('');
@@ -425,9 +425,10 @@ function buildPreliminaryChunks(segments){
  }
  return prepared.filter(r=>r.tokens.some(t=>t.text.trim())).map(run=>{
   const text=run.tokens.map(t=>t.text).join('');
+  const pitch=mode==='pitch'&&run.bold?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0;
   const content=run.tokens.map(t=>t.reading
-   ?pronunciationSpeech(t.text,t.reading,0)
-   :styledSpeech(markedText(t.text,full,0),0)).join('');
+   ?pronunciationSpeech(t.text,t.reading,pitch)
+   :styledSpeech(markedText(t.text,full,0),pitch)).join('');
   // The content has no bookmarks, and includes reading overrides.
   const xml='<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+content+'</voice></speak>';
   return {text,bold:run.bold,xml};
@@ -441,8 +442,8 @@ function azureSpeakOne(synth,ssml){
   },error=>reject(Error(String(error))));
  });
 }
-async function synthesizePreliminaryVolume(segments){
- const parts=buildPreliminaryChunks(segments);
+async function synthesizeSplitCondition(segments,mode){
+ const parts=buildPreliminaryChunks(segments,mode);
  if(!parts.length)throw Error('原稿が空です。');
  if(!parts.some(p=>p.bold))throw Error('太字の強調箇所がありません。');
  const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
@@ -452,21 +453,26 @@ async function synthesizePreliminaryVolume(segments){
  try{
   const chunks=[];
   for(let i=0;i<parts.length;i++){
-   E('notice').textContent='予備実験方式で分割合成中：'+(i+1)+' / '+parts.length+' 区間';
+   E('notice').textContent=(mode==='pitch'?'音高':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
    const audio=await azureSpeakOne(synth,parts[i].xml);
    const buffer=await context.decodeAudioData(await audio.arrayBuffer());
    chunks.push({...parts[i],buffer});
   }
-  E('notice').textContent='20 LU差で音量調整・結合中…';
-  const result=RichLoudness.processSplitChunks(chunks,{pauseMs:positivePause('pauseDuration',1000),sentencePauseMs:100});
+  E('notice').textContent=mode==='pitch'?'音高強調の区間を結合中…':'20 LU差で音量調整・結合中…';
+  const result=RichLoudness.processSplitChunks(chunks,{
+   pauseMs:positivePause('pauseDuration',1000),
+   sentencePauseMs:100,
+   normalizeLoudness:mode==='volume'
+  });
   // The timing log uses the actual concatenation sample positions.
   const strong=result.segments.filter(p=>p.bold);
   recordSynthEmphasis(strong.map(p=>p.text.slice(0,120)),strong.map(p=>({start:p.start,end:p.end})));
   await loadAudio('synth',result.audio);
-  setGeneratedWav(result.audio,'volume');
+  setGeneratedWav(result.audio,mode);
   originalSynthWav=null;E('reprocessLoudness').disabled=true;
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
-  E('notice').textContent='予備実験方式で合成完了：'+strong.length+'か所。通常−25 LUFS／強調−5 LUFS（差20 LU）。'+
+  E('notice').textContent=(mode==='pitch'?'音高を分割合成して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
+   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':'音量の個別加工はしていません。')+
    (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'');
  }finally{
   synth.close();
@@ -477,10 +483,10 @@ E('generate').onclick=()=>{
  if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
  if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
  const mode=E('mode').value,segments=readEmphasis();
- if(mode==='volume'){
+ if(mode==='volume'||mode==='pitch'){
   if(!window.RichLoudness?.processSplitChunks){E('notice').textContent='分割合成の音声処理ライブラリを読み込めませんでした';return}
   setGeneratedWav(null,mode);E('generate').disabled=true;
-  synthesizePreliminaryVolume(segments).catch(err=>{E('notice').textContent='分割合成エラー：'+String(err.message||err)}).finally(()=>{E('generate').disabled=false});
+  synthesizeSplitCondition(segments,mode).catch(err=>{E('notice').textContent='分割合成エラー：'+String(err.message||err)}).finally(()=>{E('generate').disabled=false});
   return;
  }
  const ssml=buildSsml(segments,mode);
