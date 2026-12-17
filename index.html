@@ -264,7 +264,7 @@ function markedText(text,fullText,baseOffset){
   const c=text[i++];
   if(c==='\n'){output+='<break time="320ms"/>';continue}
   output+=escapeXml(c);
-  if('。！？'.includes(c))output+='<break time="200ms"/>';
+  if('。！？'.includes(c))output+='<break time="100ms"/>';
  }
  return output;
 }
@@ -449,7 +449,7 @@ async function synthesizePreliminaryVolume(segments){
    chunks.push({...parts[i],buffer});
   }
   E('notice').textContent='20 LU差で音量調整・結合中…';
-  const result=RichLoudness.processSplitChunks(chunks,{pauseMs:positivePause('pauseDuration',1000),sentencePauseMs:200});
+  const result=RichLoudness.processSplitChunks(chunks,{pauseMs:positivePause('pauseDuration',1000),sentencePauseMs:100});
   // The timing log uses the actual concatenation sample positions.
   const strong=result.segments.filter(p=>p.bold);
   recordSynthEmphasis(strong.map(p=>p.text.slice(0,120)),strong.map(p=>({start:p.start,end:p.end})));
