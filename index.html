@@ -375,7 +375,7 @@ function refreshMode(){
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
  E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'通常の音高で分割合成したWAVの太字区間だけを後処理で音高変更し、全区間を同じラウドネス目標（−25 LUFS）に調整して結合します。強調用のSSML音高タグは使いません。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字区間の音高をAzureのSSMLで変更し、分割合成後に同じラウドネス目標（−25 LUFS）に調整します。強調語句の境界には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -425,8 +425,8 @@ function buildPreliminaryChunks(segments,mode='volume'){
  }
  return prepared.filter(r=>r.tokens.some(t=>t.text.trim())).map(run=>{
   const text=run.tokens.map(t=>t.text).join('');
-  // Always synthesize the same plain Azure voice; pitch is shifted in PCM later.
-  const pitch=0;
+  // Set pitch in Azure SSML only for bold chunks; do not modify WAV pitch.
+  const pitch=mode==='pitch'&&run.bold?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0;
   const content=run.tokens.map(t=>t.reading
    ?pronunciationSpeech(t.text,t.reading,pitch)
    :styledSpeech(markedText(t.text,full,0),pitch)).join('');
@@ -454,9 +454,8 @@ async function synthesizeSplitCondition(segments,mode){
  const context=new (window.AudioContext||window.webkitAudioContext)();
  try{
   const chunks=[];
-  // Pitch and the split control reuse the same decoded synthesis buffers,
-  // making the unprocessed speech sample-identical across both conditions.
-  const shareAudio=mode==='pitch';
+  // Pitch uses an independent SSML synthesis instead of reusing unraised audio.
+  const shareAudio=false;
   const cacheKey=shareAudio?JSON.stringify({xml:parts.map(p=>p.xml),region:E('region').value,voice:E('voice').value,rate:speechRate()}):null;
   if(shareAudio&&sharedSplitAudioCache?.key===cacheKey){
    E('notice').textContent='共通の分割合成音声を再利用中…';
@@ -472,11 +471,11 @@ async function synthesizeSplitCondition(segments,mode){
   }
   E('notice').textContent=mode==='pitch'?'音高強調の区間を結合中…':'20 LU差で音量調整・結合中…';
   const result=RichLoudness.processSplitChunks(chunks,{
-   pauseMs:10,
+   pauseMs:mode==='pitch'?5:10,
    sentencePauseMs:100,
    normalizeLoudness:true,
    equalizeAllToNormal:mode==='pitch',
-   postPitchSemitones:mode==='pitch'?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0
+   postPitchSemitones:0
   });
   // The timing log uses the actual concatenation sample positions.
   const strong=result.segments.filter(p=>p.bold);
@@ -486,7 +485,7 @@ async function synthesizeSplitCondition(segments,mode){
   originalSynthWav=null;E('reprocessLoudness').disabled=true;
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
   E('notice').textContent=(mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
-   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch'?'太字区間のみ音高を加工し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
+   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
    (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'');
  }finally{
   synth.close();
