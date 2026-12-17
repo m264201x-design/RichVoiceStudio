@@ -264,7 +264,7 @@ function markedText(text,fullText,baseOffset){
   const c=text[i++];
   if(c==='\n'){output+='<break time="320ms"/>';continue}
   output+=escapeXml(c);
-  if('。！？'.includes(c)){output+='<break time="240ms"/>'}
+  // Keep sentence punctuation itself; Azure produces the natural sentence boundary.
  }
  return output;
 }
