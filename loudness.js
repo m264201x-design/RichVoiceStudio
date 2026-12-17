@@ -139,7 +139,7 @@ window.RichLoudness = (() => {
     if(!rate||!chunks.length)throw Error('合成した音声がありません。');
     if(chunks.some(c=>!c.buffer||c.buffer.sampleRate!==rate))throw Error('音声のサンプルレートが一致しません。');
     const targetNormal=-25,targetBold=-5,margin=Math.max(0,Math.min(1000,Number(options.pauseMs)||0));
-    const sentencePauseMs=Math.max(0,Math.min(1000,(options.sentencePauseMs==null?200:Number(options.sentencePauseMs))));
+    const sentencePauseMs=Math.max(0,Math.min(1000,(options.sentencePauseMs==null?100:Number(options.sentencePauseMs))));
     const pad=Math.round(rate*0.012),pauseSamples=Math.round(rate*margin/1000),sentencePauseSamples=Math.round(rate*sentencePauseMs/1000);
     const processed=[];let total=0;
     for(const chunk of chunks){
