@@ -24,7 +24,7 @@
 <section class="card"><h2>プロジェクトの保存・読み込み</h2><p>原稿、太字、読み方指定、音声合成の設定、強調箇所の時刻をJSONファイルに保存します。APIキーとWAV音声そのものは保存しません。必要な音声は別途WAVで保存してください。</p><button type="button" class="primary" id="projectSave">プロジェクトを保存（JSON）</button><button type="button" id="projectOpen">プロジェクトを読み込む</button><input type="file" id="projectInput" accept=".json,application/json" hidden><span id="projectStatus" role="status" style="font-size:13px"></span></section>
 <section class="card" style="padding:0"><details id="azureSettings" style="padding:22px"><summary style="cursor:pointer;font-size:18px;font-weight:700">02 Azure Speech</summary><div style="padding-top:12px"><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" value="japaneast" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
-<label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
+<label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button><button type="button" class="mode-button" data-mode="none_no_gap" aria-pressed="false">強調なし（空白なし）</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option><option value="none_no_gap">強調なし（空白なし）</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions">
 <p><strong>通常部分とのラウドネス差：20 LU（固定）</strong></p>
 <p>予備実験の分割合成方式です。通常部分と太字部分を別々に合成し、各区間を通常−25 LUFS／太字−5 LUFSに調整してから結合します（差20 LU）。強調区間の時刻推定・手動補正は使いません。音割れを防ぐため最後に音声全体を補正する場合があります。測定値はブラウザ独自の近似値です。</p>
@@ -52,7 +52,7 @@
 <script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
 let generatedWav=null,originalSynthWav=null;
-const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',none:'RichVoiceStudio_強調なし'};
+const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',none:'RichVoiceStudio_強調なし',none_no_gap:'RichVoiceStudio_強調なし_空白なし'};
 function setGeneratedWav(blob,mode){
  generatedWav=blob;
  E('downloadWav').disabled=!blob;
@@ -320,6 +320,22 @@ function buildSsml(segments,mode){
   else chunks.push({text:ch,bold,position:i});
   i++;
  }
+ // A separate no-gap control: concatenate ordinary text across bold boundaries.
+ // Keep pronunciation annotations and normal punctuation pauses, but do not
+ // insert emphasis-boundary breaks or artificial prosody divisions.
+ if(mode==='none_no_gap'){
+  const combined=[];
+  for(const chunk of chunks){
+   const prev=combined[combined.length-1];
+   if(prev&&!prev.reading&&!chunk.reading)prev.text+=chunk.text;
+   else combined.push({...chunk});
+  }
+  const xmlBody=combined.map(chunk=>chunk.reading
+   ?pronunciationSpeech(chunk.text,chunk.reading,0)
+   :styledSpeech(markedText(chunk.text,fullText,0),0)).join('');
+  E('emphasisCount').textContent='強調なし（空白なし）／読み方の指定：'+annotations+'か所';
+  return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+xmlBody+'</voice></speak>',count:0,emphasisNames:[]};
+ }
  // Reconstruct runs so bookmarks and prosody cover exactly the spoken bold text.
  const runs=[];
  for(const chunk of chunks){
@@ -349,8 +365,8 @@ function refreshMode(){
  const mode=E('mode').value;
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
- E('legacyTimingOptions').style.display=mode==='volume'?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字部分だけAzureのSSMLで音高を変更します。ラウドネス加工は行いません。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('legacyTimingOptions').style.display=(mode==='volume'||mode==='none_no_gap')?'none':'block';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字部分だけAzureのSSMLで音高を変更します。ラウドネス加工は行いません。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
