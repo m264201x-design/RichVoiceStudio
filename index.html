@@ -375,7 +375,7 @@ function refreshMode(){
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
  E('legacyTimingOptions').style.display=(mode==='volume'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'太字部分と通常部分を別々に合成し、太字部分は通常音高でも一度生成してラウドネスを測定・補正します。前後に設定した短い間を入れ、音量による意図しない強調を抑えます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'通常の音高で分割合成したWAVの太字区間だけを後処理で音高変更し、全区間を同じラウドネス目標（−25 LUFS）に調整して結合します。強調用のSSML音高タグは使いません。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -425,7 +425,8 @@ function buildPreliminaryChunks(segments,mode='volume'){
  }
  return prepared.filter(r=>r.tokens.some(t=>t.text.trim())).map(run=>{
   const text=run.tokens.map(t=>t.text).join('');
-  const pitch=mode==='pitch'&&run.bold?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0;
+  // Always synthesize the same plain Azure voice; pitch is shifted in PCM later.
+  const pitch=0;
   const content=run.tokens.map(t=>t.reading
    ?pronunciationSpeech(t.text,t.reading,pitch)
    :styledSpeech(markedText(t.text,full,0),pitch)).join('');
@@ -452,29 +453,20 @@ async function synthesizeSplitCondition(segments,mode){
  const context=new (window.AudioContext||window.webkitAudioContext)();
  try{
   const chunks=[];
-  // Same text, voice and speaking rate; pitch is the only difference
-  // between each emphasized chunk and its loudness reference.
-  const references=mode==='pitch'?buildPreliminaryChunks(segments,'volume'):null;
-  if(references&&(references.length!==parts.length||references.some((p,i)=>p.text!==parts[i].text||p.bold!==parts[i].bold)))
-   throw Error('通常音高と強調音高の区間構成が一致しません');
+  // Both volume and pitch modes synthesize plain unraised Azure chunks once.
   for(let i=0;i<parts.length;i++){
    E('notice').textContent=(mode==='pitch'?'音高':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
    const audio=await azureSpeakOne(synth,parts[i].xml);
    const buffer=await context.decodeAudioData(await audio.arrayBuffer());
-   let referenceBuffer=null;
-   if(mode==='pitch'&&parts[i].bold){
-    E('notice').textContent='通常音高と音量を比較中：'+(i+1)+' / '+parts.length+' 区間';
-    const referenceAudio=await azureSpeakOne(synth,references[i].xml);
-    referenceBuffer=await context.decodeAudioData(await referenceAudio.arrayBuffer());
-   }
-   chunks.push({...parts[i],buffer,referenceBuffer});
+   chunks.push({...parts[i],buffer});
   }
   E('notice').textContent=mode==='pitch'?'音高強調の区間を結合中…':'20 LU差で音量調整・結合中…';
   const result=RichLoudness.processSplitChunks(chunks,{
    pauseMs:positivePause('pauseDuration',1000),
    sentencePauseMs:100,
-   normalizeLoudness:mode==='volume',
-   matchPitchReference:mode==='pitch'
+   normalizeLoudness:true,
+   equalizeAllToNormal:mode==='pitch',
+   postPitchSemitones:mode==='pitch'?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0
   });
   // The timing log uses the actual concatenation sample positions.
   const strong=result.segments.filter(p=>p.bold);
@@ -484,7 +476,7 @@ async function synthesizeSplitCondition(segments,mode){
   originalSynthWav=null;E('reprocessLoudness').disabled=true;
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
   E('notice').textContent=(mode==='pitch'?'音高を分割合成して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
-   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':'通常音高の同一語句とラウドネスを合わせました：'+result.pitchMatched+'か所。')+
+   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':'SSMLの強調音高を使わず、合成後に太字区間の音高を加工しました。全区間の目標は−25 LUFSです。')+
    (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'');
  }finally{
   synth.close();
