@@ -279,6 +279,11 @@ function styledSpeech(xml,pitch=0){
   .filter(Boolean).map(part=>part.startsWith('<break ')?part:tag+part+'</prosody>').join('');
 }
 function pronunciationSpeech(surface,notation,baseline){
+ // Keep 債権 as a single word: split prosody makes the first mora unnaturally high.
+ if(surface==='債権'){
+  const plainReading=notation.replace(/[↑↓↗↘⇗⇘➚➘]/g,'');
+  return styledSpeech('<sub alias="'+escapeXml(plainReading)+'">'+escapeXml(surface)+'</sub>',baseline);
+ }
  // Handle Word arrows as accent boundaries and never send arrows to Azure.
  const arrow=/[↑↓↗↘⇗⇘➚➘]/;
  const chars=Array.from(notation.replace(/[\uFE0E\uFE0F]/g,''));
