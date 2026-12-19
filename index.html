@@ -255,9 +255,6 @@ function markedText(text,fullText,baseOffset){
  // Match longer dictionary entries first, without mutating text in the editing area.
  let output='',i=0;
  while(i<text.length){
-  // A slightly longer transition before the section introducing acknowledgement.
-  // This is synthesis-only: the manuscript remains unchanged.
-  if(text.startsWith('もう一つ、民法百五十二条',i))output+='<break time="200ms"/>';
   let rule=null;
   for(const r of readings){if(r.word&&text.startsWith(r.word,i)){rule=r;break}}
   if(rule){
@@ -276,7 +273,7 @@ function markedText(text,fullText,baseOffset){
   const c=text[i++];
   if(c==='\n'){output+='<break time="320ms"/>';continue}
   output+=escapeXml(c);
-  if('。！？'.includes(c))output+='<break time="100ms"/>';
+  // Let Azure voice the punctuation and form its natural sentence pause.
  }
  return output;
 }
@@ -378,7 +375,7 @@ function refreshMode(){
  E('loudOptions').style.display=mode==='volume'?'block':'none';
  E('pitchOptions').style.display=mode==='pitch'?'block':'none';
  E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'予備実験と同じ分割合成方式で、通常部分と太字部分を20 LU差に加工します。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('modeDescription').textContent=mode==='volume'?'分割合成で通常部分と太字部分を20 LU差に加工します。句点や改行の自然な間は残し、強調語句の区切りだけ余分な無音を調整します。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -476,6 +473,7 @@ async function synthesizeSplitCondition(segments,mode){
   const result=RichLoudness.processSplitChunks(chunks,{
    pauseMs:mode==='pitch'?5:10,
    sentencePauseMs:100,
+   keepNaturalSentencePauses:true,
    normalizeLoudness:true,
    equalizeAllToNormal:mode==='pitch',
    postPitchSemitones:0
