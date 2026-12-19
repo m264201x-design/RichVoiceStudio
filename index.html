@@ -255,6 +255,9 @@ function markedText(text,fullText,baseOffset){
  // Match longer dictionary entries first, without mutating text in the editing area.
  let output='',i=0;
  while(i<text.length){
+  // A slightly longer transition before the section introducing acknowledgement.
+  // This is synthesis-only: the manuscript remains unchanged.
+  if(text.startsWith('もう一つ、民法百五十二条',i))output+='<break time="200ms"/>';
   let rule=null;
   for(const r of readings){if(r.word&&text.startsWith(r.word,i)){rule=r;break}}
   if(rule){
