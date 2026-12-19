@@ -215,8 +215,10 @@ window.RichLoudness = (() => {
     const targetNormal=-25,targetBold=-5,margin=Math.max(0,Math.min(1000,Number(options.pauseMs)||0));
     const sentencePauseMs=Math.max(0,Math.min(1000,(options.sentencePauseMs==null?100:Number(options.sentencePauseMs))));
     const pad=Math.round(rate*0.012),pauseSamples=Math.round(rate*margin/1000),sentencePauseSamples=Math.round(rate*sentencePauseMs/1000);
+    const keepNaturalSentencePauses=options.keepNaturalSentencePauses===true;
+    const endsSentenceOrParagraph=text=>/[。！？!?](?:[\s\u3000]*)$/.test(text)||/[\r\n][\s\u3000]*$/.test(text);
     // Use exactly the same measurement method for reference and pitch-raised speech.
-    function trimmedMono(buffer,label){
+    function trimmedMono(buffer,label,keepTrailingSilence=false){
       const mono=new Float32Array(buffer.length);
       for(let channel=0;channel<buffer.numberOfChannels;channel++){
         const pcm=buffer.getChannelData(channel);
@@ -225,7 +227,7 @@ window.RichLoudness = (() => {
       let first=-1,last=-1;
       for(let i=0;i<mono.length;i++)if(Math.abs(mono[i])>55/32768){if(first<0)first=i;last=i;}
       if(first<0)throw Error('合成された区間が無音です: '+String(label).slice(0,20));
-      const a=Math.max(0,first-pad),b=Math.min(mono.length,last+pad+1);
+      const a=Math.max(0,first-pad),b=keepTrailingSilence?mono.length:Math.min(mono.length,last+pad+1);
       return mono.slice(a,b);
     }
     function chunkLoudness(signal,label){
@@ -243,7 +245,9 @@ window.RichLoudness = (() => {
     for(const chunk of chunks){
       // Preserve the pitch-raised waveform, changing only its gain to match
       // a separately synthesized zero-emphasis reading of the same phrase.
-      let signal=trimmedMono(chunk.buffer,chunk.text);
+      // Do not discard the natural sentence-ending or paragraph pause;
+      // only trim the extra silence at a normal emphasis-split boundary.
+      let signal=trimmedMono(chunk.buffer,chunk.text,keepNaturalSentencePauses&&endsSentenceOrParagraph(chunk.text));
       if(chunk.bold&&options.postPitchSemitones){
         signal=pitchShiftPcm(signal,options.postPitchSemitones);
       }
@@ -266,7 +270,7 @@ window.RichLoudness = (() => {
       // A full-stop pause is independent of the tiny emphasis-boundary gap.
       // Avoid adding both pauses at the same boundary.
       const insertPause=!!previous&&(chunk.bold||previous.bold);
-      if(previous)total+=sentenceBoundary?sentencePauseSamples:(insertPause?pauseSamples:0);
+      if(previous)total+=sentenceBoundary?(keepNaturalSentencePauses?0:sentencePauseSamples):(insertPause?pauseSamples:0);
       processed.push({text:chunk.text,bold:chunk.bold,data:signal,gain,start:total/rate,end:(total+signal.length)/rate,insertPause});
       total+=signal.length;
     }
