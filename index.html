@@ -464,6 +464,7 @@ async function synthesizeSplitCondition(segments,mode){
   if(!window.RichWorldPitch)throw Error('WORLD連携プログラムを読み込めませんでした。');
   E('notice').textContent='WORLD補助プログラムの接続確認中…';
   await RichWorldPitch.check();
+  RichWorldPitch.reset();
  }
  const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
  config.speechSynthesisOutputFormat=SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
@@ -507,9 +508,12 @@ async function synthesizeSplitCondition(segments,mode){
   setGeneratedWav(result.audio,mode);
   originalSynthWav=null;E('reprocessLoudness').disabled=true;
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
+  const worldF0=mode==='pitch_world'?RichWorldPitch.diagnostics():[];
+  const validF0=worldF0.filter(Number.isFinite);
+  const f0Report=mode==='pitch_world'?(validF0.length?(' 実測F0変化：中央値'+(validF0.slice().sort((a,b)=>a-b)[Math.floor(validF0.length/2)]).toFixed(2)+'半音（'+validF0.length+'/'+strong.length+'か所で測定）。'+(validF0.some(v=>v<Number(E('pitchSemitones').value)*0.5)?'注意：指定値の半分未満の箇所があります。':'') ):' 注意：F0変化を実測できませんでした。') : '';
   E('notice').textContent=(mode==='pitch_world'?'WORLDでF0加工・結合完了：':mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
    (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch_world'?'太字区間のみWORLDでF0を変更（'+E('pitchSemitones').value+'半音）、全区間の目標は−25 LUFSです。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
-   (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'');
+   (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'')+f0Report;
  }finally{
   synth.close();
   await context.close();
