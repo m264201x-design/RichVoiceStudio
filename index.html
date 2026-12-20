@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RichVoiceStudio</title><style>
-*{box-sizing:border-box}body{margin:0;background:#faf7f3;color:#352b25;font:15px system-ui,"Yu Gothic",sans-serif}header{background:white;border-bottom:1px solid #e7ddd4;padding:24px}main{max-width:980px;margin:28px auto;padding:0 18px;display:grid;gap:18px}.logo{font-size:25px;font-weight:800}.logo span{color:#d66b2c}.card{border:1px solid #e8ded4;background:#fff;border-radius:15px;padding:22px}h2{font-size:18px;margin:0 0 12px}p{color:#766d66;font-size:13px;line-height:1.7}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.editor{padding:14px;border:1px solid #d8ccc2;border-radius:9px;min-height:140px;line-height:1.9;white-space:pre-wrap}strong,b{background:#ffe0c2}button{background:white;border:1px solid #dccfc3;padding:9px 12px;border-radius:8px;cursor:pointer;margin:6px 5px 6px 0}button.primary{background:#d66b2c;color:#fff;border-color:#d66b2c}input:not([type=file]):not([type=checkbox]):not([type=radio]),select{padding:10px;width:100%;border:1px solid #d8ccc2;border-radius:8px}input[type=checkbox],input[type=radio]{width:auto;accent-color:#d66b2c;vertical-align:middle;margin:0 6px 0 0}label{display:block;font-weight:600;margin:12px 0 5px}audio{width:100%}canvas{width:100%;height:110px;background:#faf4ed;border-radius:8px;cursor:crosshair}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #e9e0d8;text-align:left}.scroller{overflow-x:auto}#notice{color:#9d4d24}@media(max-width:680px){.grid{grid-template-columns:1fr}}.mode-buttons{display:flex;gap:8px;flex-wrap:wrap}.mode-button{padding:12px 16px;border-radius:10px;background:#fff}.mode-button.active{background:#d66b2c;color:#fff;border-color:#d66b2c;font-weight:750}.editor-toolbar{position:sticky;top:0;z-index:20;background:#fff8ef;border:1px solid #e5d2c0;border-bottom:0;border-radius:9px 9px 0 0;padding:6px 10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;box-shadow:0 2px 5px #4932210b}.editor-toolbar button{margin:0}.toolbar-status{font-size:12px;color:#765b48}.editor{height:min(58vh,620px);min-height:240px;overflow-y:auto;overscroll-behavior:contain;border-radius:0 0 9px 9px}.editor:focus{outline:2px solid #d66b2c;outline-offset:-2px}@media(max-width:680px){.editor{height:55vh;min-height:230px}}</style></head>
+*{box-sizing:border-box}body{margin:0;background:#faf7f3;color:#352b25;font:15px system-ui,"Yu Gothic",sans-serif}header{background:white;border-bottom:1px solid #e7ddd4;padding:24px}main{max-width:980px;margin:28px auto;padding:0 18px;display:grid;gap:18px}.logo{font-size:25px;font-weight:800}.logo span{color:#d66b2c}.card{border:1px solid #e8ded4;background:#fff;border-radius:15px;padding:22px}h2{font-size:18px;margin:0 0 12px}p{color:#766d66;font-size:13px;line-height:1.7}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}#compareSeek{width:100%}.editor{padding:14px;border:1px solid #d8ccc2;border-radius:9px;min-height:140px;line-height:1.9;white-space:pre-wrap}strong,b{background:#ffe0c2}button{background:white;border:1px solid #dccfc3;padding:9px 12px;border-radius:8px;cursor:pointer;margin:6px 5px 6px 0}button.primary{background:#d66b2c;color:#fff;border-color:#d66b2c}input:not([type=file]):not([type=checkbox]):not([type=radio]),select{padding:10px;width:100%;border:1px solid #d8ccc2;border-radius:8px}input[type=checkbox],input[type=radio]{width:auto;accent-color:#d66b2c;vertical-align:middle;margin:0 6px 0 0}label{display:block;font-weight:600;margin:12px 0 5px}audio{width:100%}canvas{width:100%;height:110px;background:#faf4ed;border-radius:8px;cursor:crosshair}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #e9e0d8;text-align:left}.scroller{overflow-x:auto}#notice{color:#9d4d24}@media(max-width:680px){.grid{grid-template-columns:1fr}}.mode-buttons{display:flex;gap:8px;flex-wrap:wrap}.mode-button{padding:12px 16px;border-radius:10px;background:#fff}.mode-button.active{background:#d66b2c;color:#fff;border-color:#d66b2c;font-weight:750}.editor-toolbar{position:sticky;top:0;z-index:20;background:#fff8ef;border:1px solid #e5d2c0;border-bottom:0;border-radius:9px 9px 0 0;padding:6px 10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;box-shadow:0 2px 5px #4932210b}.editor-toolbar button{margin:0}.toolbar-status{font-size:12px;color:#765b48}.editor{height:min(58vh,620px);min-height:240px;overflow-y:auto;overscroll-behavior:contain;border-radius:0 0 9px 9px}.editor:focus{outline:2px solid #d66b2c;outline-offset:-2px}@media(max-width:680px){.editor{height:55vh;min-height:230px}}</style></head>
 <body><header><div class="logo">Rich<span>Voice</span>Studio</div><p>講義音声の強調とタイミングを記録する研究用Webアプリ（試作版）</p></header><main>
 <section class="card"><h2>01 原稿と強調</h2><p>Word（.docx）から読み込み、太字も引き継げます。読み込んだ後も編集できます。</p><label for="wordFile">Wordファイルを読み込む</label><input id="wordFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><p id="wordStatus" role="status">未読み込み（.docx形式に対応）</p><div class="editor-toolbar" role="toolbar" aria-label="原稿編集ツール">
 <button id="readingWrap" type="button" title="選択した語句に読み方を付ける">読み方を指定</button>
@@ -47,16 +47,34 @@
 <section class="card"><h2>03 音声を比較</h2><p>肉声と合成音声を読み込み、波形上をクリックして再生位置を移動できます。</p><div class="grid">
 <div><label>肉声</label><input id="humanFile" type="file" accept="audio/*"><audio id="human" controls></audio><canvas id="humanWave" width="650" height="110"></canvas><div id="humanTime">00:00</div><button id="humanBack">-10秒</button><button id="humanReset">最初へ</button></div>
 <div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button><label for="wavFilename">WAVファイル名</label><input id="wavFilename" type="text" value="RichVoiceStudio_ラウドネス" maxlength="150" placeholder="保存するファイル名（拡張子不要）"><button type="button" class="primary" id="downloadWav" disabled>WAVをダウンロード</button><p id="wavNotice" role="status">合成音声を生成すると保存できます。</p></div></div></section>
+<section class="card"><h2>03-2 音高方式の聴き比べ</h2>
+<p>「強調なし（空白なし）」「音高強調（SSML）」「音高強調（WORLD）」を読み込み、同じ再生位置から順番または同時に聴き比べられます。各条件をこの画面で生成すると、対応する欄に自動で入ります。</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+<div><label>強調なし（空白なし）</label><input id="compareNoneFile" type="file" accept="audio/wav,audio/*"><audio id="compareNone" controls preload="metadata"></audio><p id="compareNoneStatus" role="status">WAV未読み込み</p></div>
+<div><label>音高強調（SSML）</label><input id="compareSsmlFile" type="file" accept="audio/wav,audio/*"><audio id="compareSsml" controls preload="metadata"></audio><p id="compareSsmlStatus" role="status">WAV未読み込み</p></div>
+<div><label>音高強調（WORLD）</label><input id="compareWorldFile" type="file" accept="audio/wav,audio/*"><audio id="compareWorld" controls preload="metadata"></audio><p id="compareWorldStatus" role="status">WAV未読み込み</p></div>
+</div>
+<div style="border-top:1px solid #e9e0d8;margin-top:12px;padding-top:12px">
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="comparePlayAll">3条件を同時再生</button><button type="button" id="comparePauseAll">一時停止</button><button type="button" id="compareResetAll">最初へ</button></div>
+<label for="compareSeek">共通の再生位置</label><input id="compareSeek" type="range" min="0" max="0" step="0.01" value="0">
+<p id="compareTime" role="status">0:00 / 0:00　（音声を2つ以上読み込むと比較できます）</p>
+</div></section>
 <section class="card"><h2>04 強調箇所の時刻を記録</h2><p>分割合成の音量条件では、実際に結合した音声の強調区間を自動記録します。旧方式で作成した音声の時刻は手動修正・再加工できますが、分割合成の音量条件では不要です。</p><label>強調箇所の名前</label><input id="phrase" placeholder=""><button class="primary" id="add">追加</button><button id="export">CSV保存</button><button id="reprocessLoudness" type="button" disabled>修正した時刻で再加工</button><span id="reprocessNotice" role="status" style="font-size:13px"></span><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
 <script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script src="world_pitch_client.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
+const compareTracks={compareNone:{file:'compareNoneFile',status:'compareNoneStatus',label:'強調なし（空白なし）',url:null},compareSsml:{file:'compareSsmlFile',status:'compareSsmlStatus',label:'音高強調（SSML）',url:null},compareWorld:{file:'compareWorldFile',status:'compareWorldStatus',label:'音高強調（WORLD）',url:null}};
+let compareSyncLock=false,compareSyncPlaying=false;
 let generatedWav=null,originalSynthWav=null;
 const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',pitch_world:'RichVoiceStudio_音高_WORLD',none:'RichVoiceStudio_強調なし',none_no_gap:'RichVoiceStudio_強調なし_空白なし'};
 function setGeneratedWav(blob,mode){
  generatedWav=blob;
  E('downloadWav').disabled=!blob;
- if(blob){E('wavNotice').textContent='生成したWAVを保存できます。';E('wavFilename').value=wavNames[mode]||'RichVoiceStudio';}
+ if(blob){
+  E('wavNotice').textContent='生成したWAVを保存できます。';E('wavFilename').value=wavNames[mode]||'RichVoiceStudio';
+  const compareId=mode==='none_no_gap'?'compareNone':mode==='pitch'?'compareSsml':mode==='pitch_world'?'compareWorld':null;
+  if(compareId)setCompareTrack(compareId,blob,'この画面で生成');
+ }
  else E('wavNotice').textContent='合成音声を生成すると保存できます。';
 }
 E('downloadWav').onclick=()=>{
@@ -617,6 +635,60 @@ for(const id of ['human','synth']){E(id+'File').onchange=e=>{if(e.target.files[0
 E(id+'Wave').onclick=e=>{if(E(id).duration){let r=e.target.getBoundingClientRect();E(id).currentTime=(e.clientX-r.left)/r.width*E(id).duration}};
 E(id).ontimeupdate=()=>{E(id+'Time').textContent=fmt(E(id).currentTime)+' / '+fmt(E(id).duration);draw(id)};
 E(id+'Back').onclick=()=>E(id).currentTime=Math.max(0,E(id).currentTime-10);E(id+'Reset').onclick=()=>E(id).currentTime=0}
+function setCompareTrack(id,blob,sourceName){
+ const track=compareTracks[id];if(!track)return;
+ if(track.url)URL.revokeObjectURL(track.url);
+ track.url=URL.createObjectURL(blob);
+ const audio=E(id);audio.src=track.url;audio.load();
+ track.statusText=sourceName||'読み込み済み';
+ E(track.status).textContent=track.statusText+'：読み込み中…';
+ audio.onloadedmetadata=()=>{E(track.status).textContent=track.statusText+'／'+fmt(audio.duration);updateCompareRange()};
+ audio.onerror=()=>{E(track.status).textContent='音声を読み込めませんでした'};
+}
+function compareLoadedIds(){return Object.keys(compareTracks).filter(id=>Number.isFinite(E(id).duration)&&E(id).duration>0)}
+function updateCompareRange(){
+ const ids=compareLoadedIds(),range=E('compareSeek');
+ if(!ids.length){range.max='0';E('compareTime').textContent='0:00 / 0:00　（音声を読み込んでください）';return}
+ const max=Math.min(...ids.map(id=>E(id).duration));
+ range.max=max.toFixed(2);
+ const now=Math.min(max,Number(range.value)||0);
+ if(Number(range.value)>max)range.value=String(max);
+ E('compareTime').textContent=fmt(now)+' / '+fmt(max)+'　（'+ids.length+'条件読み込み済み）';
+}
+function seekCompareAll(value){
+ const ids=compareLoadedIds(),time=Math.max(0,Number(value)||0);
+ compareSyncLock=true;
+ for(const id of ids)E(id).currentTime=Math.min(time,E(id).duration||time);
+ compareSyncLock=false;updateCompareRange();
+}
+for(const [id,track] of Object.entries(compareTracks)){
+ E(track.file).addEventListener('change',event=>{
+  const file=event.target.files?.[0];if(file)setCompareTrack(id,file,file.name);
+ });
+ E(id).addEventListener('timeupdate',()=>{
+  if(compareSyncLock)return;
+  const ids=compareLoadedIds(),master=ids.find(x=>!E(x).paused)||id;
+  if(compareSyncPlaying&&master===id){
+   const time=E(id).currentTime;
+   compareSyncLock=true;
+   for(const other of ids){if(other!==id&&Math.abs(E(other).currentTime-time)>0.12)E(other).currentTime=Math.min(time,E(other).duration||time)}
+   compareSyncLock=false;
+   E('compareSeek').value=String(Math.min(time,Number(E('compareSeek').max)||time));
+   updateCompareRange();
+  }
+ });
+ E(id).addEventListener('ended',()=>{if(compareSyncPlaying){compareSyncPlaying=false;for(const other of compareLoadedIds())E(other).pause()}});
+}
+E('compareSeek').addEventListener('input',()=>{compareSyncPlaying=false;for(const id of compareLoadedIds())E(id).pause();seekCompareAll(E('compareSeek').value)});
+E('comparePlayAll').onclick=async()=>{
+ const ids=compareLoadedIds();if(ids.length<2){E('compareTime').textContent='比較する音声を2つ以上読み込んでください。';return}
+ const time=Number(E('compareSeek').value)||0;
+ seekCompareAll(time);compareSyncPlaying=true;
+ try{await Promise.all(ids.map(id=>E(id).play()))}
+ catch(error){compareSyncPlaying=false;for(const id of ids)E(id).pause();E('compareTime').textContent='再生できませんでした。各音声の再生ボタンも確認してください。'}
+};
+E('comparePauseAll').onclick=()=>{compareSyncPlaying=false;for(const id of compareLoadedIds())E(id).pause()};
+E('compareResetAll').onclick=()=>{compareSyncPlaying=false;for(const id of compareLoadedIds())E(id).pause();E('compareSeek').value='0';seekCompareAll(0)};
 function recordSynthEmphasis(names,intervals){
  // Reuse previously entered human timing for matching word occurrences.
  const used=new Set(),next=[];
