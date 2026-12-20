@@ -64,11 +64,8 @@ def transform(wav_bytes: bytes, semitones: float) -> tuple[bytes, float]:
     else:
         result = result[:frames]
 
-    # Keep the overall level close to the original, without changing pitch.
-    ref_rms = float(np.sqrt(np.mean(samples * samples)))
-    out_rms = float(np.sqrt(np.mean(result * result)))
-    if ref_rms > 1e-7 and out_rms > 1e-7:
-        result *= min(3.0, ref_rms / out_rms)
+    # No RMS/loudness normalization in the pitch-only experimental condition.
+    # WORLD resynthesis can still introduce small incidental level differences.
 
     # Small crossfade at chunk edges to avoid clicks when concatenating.
     fade = min(round(rate * 0.012), frames // 4)
