@@ -32,7 +32,7 @@
 <div id="relativeOptions" style="display:none"><input id="difference" type="number" value="20" readonly></div>
 <div id="unifiedOptions" style="display:none"><input id="boldTarget" type="number" value="-5"></div>
 </div>
-<div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>SSML版はAzureで音高を指定します。WORLD版は太字を自動抽出し、分割合成後にPyWORLDでF0を加工します。</p></div><div id="worldOptions" style="display:none"><p><strong>WORLD音高強調（試作）</strong>：音量条件と同じように太字区間を自動判定して分割合成します。PCで動くPyWORLD補助プログラムを使用します。ドラッグでの範囲指定は不要です。</p><p>初回は <a href="world_pitch_server.py" download>world_pitch_server.py</a> と <a href="start_world_pitch.bat" download>start_world_pitch.bat</a> を同じフォルダーに保存し、BATファイルを起動してください。生成中はその画面を閉じないでください。初回はライブラリをインストールします。</p><button id="worldCheck" type="button">WORLDの接続を確認</button><span id="worldStatus" role="status"></span></div>
+<div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>SSML版はAzureで音高を指定します。WORLD版は太字を自動抽出し、分割合成後にPyWORLDでF0を加工します。</p></div><div id="worldOptions" style="display:none"><p><strong>WORLD音高強調（試作）</strong>：音量条件と同じように太字区間を自動判定して分割合成します。PCで動くPyWORLD補助プログラムを使用します。ドラッグでの範囲指定は不要です。</p><p>初回は <a href="world_pitch_server.py" download>world_pitch_server.py</a> と <a href="start_world_pitch.bat" download>start_world_pitch.bat</a> を同じフォルダーに保存し、BATファイルを起動してください。生成中はその画面を閉じないでください。初回はライブラリをインストールします。</p><button id="worldCheck" type="button">WORLDの接続を確認</button><span id="worldStatus" role="status"></span><details id="worldDiagnostics" style="display:none;margin-top:12px"><summary>各強調箇所のF0変化（実測）</summary><div class="scroller"><table><thead><tr><th>強調語句</th><th>実測の音高変化</th></tr></thead><tbody id="worldDiagnosticRows"></tbody></table></div></details></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
 <details id="legacyTimingOptions" style="margin-top:12px;display:none"><summary>旧方式の強調区間補正（音量条件では使用しません）</summary><p>開始位置は全強調箇所に＋100msを適用します。終了位置は「援用」の強調箇所から最後まで自動でさらに＋100ms延長します。「援用」より前の終了位置は変更しません。変更後は音声を再生成してください。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="100"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値は全箇所の開始＋100ms・終了0msです。これとは別に「援用」以降の終了位置だけ＋100msを自動適用します。入力欄の補正値は全箇所に適用されます。</p></details>
 
@@ -465,6 +465,8 @@ async function synthesizeSplitCondition(segments,mode){
   E('notice').textContent='WORLD補助プログラムの接続確認中…';
   await RichWorldPitch.check();
   RichWorldPitch.reset();
+  E('worldDiagnosticRows').replaceChildren();
+  E('worldDiagnostics').style.display='none';
  }
  const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
  config.speechSynthesisOutputFormat=SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
@@ -510,6 +512,17 @@ async function synthesizeSplitCondition(segments,mode){
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
   const worldF0=mode==='pitch_world'?RichWorldPitch.diagnostics():[];
   const validF0=worldF0.filter(Number.isFinite);
+  if(mode==='pitch_world'){
+   E('worldDiagnostics').style.display='block';
+   const target=Number(E('pitchSemitones').value);
+   strong.forEach((chunk,i)=>{
+    const tr=document.createElement('tr'),name=document.createElement('td'),resultCell=document.createElement('td');
+    name.textContent=chunk.text.slice(0,120);
+    const actual=worldF0[i];
+    resultCell.textContent=Number.isFinite(actual)?actual.toFixed(2)+'半音'+(actual<target*0.5?'（変化が小さい）':''):'測定不可';
+    tr.append(name,resultCell);E('worldDiagnosticRows').append(tr);
+   });
+  }
   const f0Report=mode==='pitch_world'?(validF0.length?(' 実測F0変化：中央値'+(validF0.slice().sort((a,b)=>a-b)[Math.floor(validF0.length/2)]).toFixed(2)+'半音（'+validF0.length+'/'+strong.length+'か所で測定）。'+(validF0.some(v=>v<Number(E('pitchSemitones').value)*0.5)?'注意：指定値の半分未満の箇所があります。':'') ):' 注意：F0変化を実測できませんでした。') : '';
   E('notice').textContent=(mode==='pitch_world'?'WORLDでF0加工・結合完了：':mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
    (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch_world'?'太字区間のみWORLDでF0を変更（'+E('pitchSemitones').value+'半音）、全区間の目標は−25 LUFSです。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
