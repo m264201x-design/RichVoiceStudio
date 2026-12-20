@@ -460,6 +460,11 @@ async function synthesizeSplitCondition(segments,mode){
  const parts=buildPreliminaryChunks(segments,mode);
  if(!parts.length)throw Error('原稿が空です。');
  if(!parts.some(p=>p.bold))throw Error('太字の強調箇所がありません。');
+ if(mode==='pitch_world'){
+  if(!window.RichWorldPitch)throw Error('WORLD連携プログラムを読み込めませんでした。');
+  E('notice').textContent='WORLD補助プログラムの接続確認中…';
+  await RichWorldPitch.check();
+ }
  const config=SpeechSDK.SpeechConfig.fromSubscription(E('api').value,E('region').value);
  config.speechSynthesisOutputFormat=SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
  const synth=new SpeechSDK.SpeechSynthesizer(config,null);
@@ -475,19 +480,23 @@ async function synthesizeSplitCondition(segments,mode){
   }else{
    for(let i=0;i<parts.length;i++){
     E('notice').textContent=(mode==='pitch'?'音高':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
-    const audio=await azureSpeakOne(synth,parts[i].xml);
+    let audio=await azureSpeakOne(synth,parts[i].xml);
+    if(mode==='pitch_world'&&parts[i].bold){
+     E('notice').textContent='WORLDでF0を加工中：'+(i+1)+' / '+parts.length+' 区間';
+     audio=await RichWorldPitch.raise(audio,Number(E('pitchSemitones').value));
+    }
     const buffer=await context.decodeAudioData(await audio.arrayBuffer());
     chunks.push({...parts[i],buffer});
    }
    if(shareAudio)sharedSplitAudioCache={key:cacheKey,chunks:chunks.map(c=>({...c}))};
   }
-  E('notice').textContent=mode==='pitch'?'音高強調の区間を結合中…':'20 LU差で音量調整・結合中…';
+  E('notice').textContent=mode==='pitch_world'?'WORLD音高強調の区間を結合中…':mode==='pitch'?'音高強調の区間を結合中…':'20 LU差で音量調整・結合中…';
   const result=RichLoudness.processSplitChunks(chunks,{
    pauseMs:mode==='pitch'?5:10,
    sentencePauseMs:100,
    keepNaturalSentencePauses:true,
    normalizeLoudness:true,
-   equalizeAllToNormal:mode==='pitch',
+   equalizeAllToNormal:mode==='pitch'||mode==='pitch_world',
    postPitchSemitones:0
   });
   // The timing log uses the actual concatenation sample positions.
@@ -497,8 +506,8 @@ async function synthesizeSplitCondition(segments,mode){
   setGeneratedWav(result.audio,mode);
   originalSynthWav=null;E('reprocessLoudness').disabled=true;
   E('emphasisCount').textContent='太字の強調箇所：'+strong.length+'か所（分割合成）';
-  E('notice').textContent=(mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
-   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
+  E('notice').textContent=(mode==='pitch_world'?'WORLDでF0加工・結合完了：':mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
+   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch_world'?'太字区間のみWORLDでF0を変更（'+E('pitchSemitones').value+'半音）、全区間の目標は−25 LUFSです。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
    (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'');
  }finally{
   synth.close();
@@ -509,7 +518,7 @@ E('generate').onclick=()=>{
  if(!E('api').value||!E('region').value){E('notice').textContent='APIキーとリージョンを入力してください';return}
  if(!window.SpeechSDK){E('notice').textContent='Azure SDKを読み込めません';return}
  const mode=E('mode').value,segments=readEmphasis();
- if(mode==='volume'){
+ if(mode==='volume'||mode==='pitch_world'){
   if(!window.RichLoudness?.processSplitChunks){E('notice').textContent='分割合成の音声処理ライブラリを読み込めませんでした';return}
   setGeneratedWav(null,mode);E('generate').disabled=true;
   synthesizeSplitCondition(segments,mode).catch(err=>{E('notice').textContent='分割合成エラー：'+String(err.message||err)}).finally(()=>{E('generate').disabled=false});
