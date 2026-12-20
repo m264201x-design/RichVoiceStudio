@@ -382,7 +382,7 @@ function refreshMode(){
  E('pitchOptions').style.display=(mode==='pitch'||mode==='pitch_world')?'block':'none';
  E('worldOptions').style.display=mode==='pitch_world'?'block':'none';
  E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='pitch_world'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'分割合成で通常部分と太字部分を20 LU差に加工します。句点や改行の自然な間は残し、強調語句の区切りだけ余分な無音を調整します。':mode==='pitch_world'?'太字区間を自動判定して分割合成し、WORLDでF0のみを変更します。音量強調は行わず、強調境界は音量条件と同じ10msです。PyWORLD補助プログラムが必要です。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('modeDescription').textContent=mode==='volume'?'分割合成で通常部分と太字部分を20 LU差に加工します。句点や改行の自然な間は残し、強調語句の区切りだけ余分な無音を調整します。':mode==='pitch_world'?'太字区間を自動判定して分割合成し、WORLDでF0のみを変更します。音量の一律調整はせず、強調境界は音量条件と同じ10msです。音割れ防止のためピーク制限が働く場合があります。PyWORLD補助プログラムが必要です。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -499,8 +499,8 @@ async function synthesizeSplitCondition(segments,mode){
    pauseMs:mode==='pitch'?5:10,
    sentencePauseMs:100,
    keepNaturalSentencePauses:true,
-   normalizeLoudness:true,
-   equalizeAllToNormal:mode==='pitch'||mode==='pitch_world',
+   normalizeLoudness:mode!=='pitch_world',
+   equalizeAllToNormal:mode==='pitch',
    postPitchSemitones:0
   });
   // The timing log uses the actual concatenation sample positions.
@@ -525,7 +525,7 @@ async function synthesizeSplitCondition(segments,mode){
   }
   const f0Report=mode==='pitch_world'?(validF0.length?(' 実測F0変化：中央値'+(validF0.slice().sort((a,b)=>a-b)[Math.floor(validF0.length/2)]).toFixed(2)+'半音（'+validF0.length+'/'+strong.length+'か所で測定）。'+(validF0.some(v=>v<Number(E('pitchSemitones').value)*0.5)?'注意：指定値の半分未満の箇所があります。':'') ):' 注意：F0変化を実測できませんでした。') : '';
   E('notice').textContent=(mode==='pitch_world'?'WORLDでF0加工・結合完了：':mode==='pitch'?'音高を加工して結合しました：':'予備実験方式で合成完了：')+strong.length+'か所。'+
-   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch_world'?'太字区間のみWORLDでF0を変更（'+E('pitchSemitones').value+'半音）、全区間の目標は−25 LUFSです。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
+   (mode==='volume'?'通常−25 LUFS／強調−5 LUFS（差20 LU）。':mode==='pitch_world'?'太字区間のみWORLDでF0を変更（'+E('pitchSemitones').value+'半音）。区間ごとのラウドネス正規化は行いません。':mode==='pitch'?'太字区間のみSSMLで音高を変更し、全区間の目標は−25 LUFSです。':'音高加工なし・全区間の目標は−25 LUFSです。')+
    (result.peakReductionDb< -0.05?'全体のピーク補正 '+(-result.peakReductionDb).toFixed(1)+' dB。':'')+f0Report;
  }finally{
   synth.close();
