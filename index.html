@@ -479,11 +479,12 @@ async function synthesizeSplitCondition(segments,mode){
    for(const chunk of sharedSplitAudioCache.chunks)chunks.push({...chunk});
   }else{
    for(let i=0;i<parts.length;i++){
-    E('notice').textContent=(mode==='pitch'?'音高':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
+    E('notice').textContent=(mode==='pitch_world'?'WORLD音高':mode==='pitch'?'音高':'ラウドネス')+'を分割合成中：'+(i+1)+' / '+parts.length+' 区間';
     let audio=await azureSpeakOne(synth,parts[i].xml);
     if(mode==='pitch_world'&&parts[i].bold){
      E('notice').textContent='WORLDでF0を加工中：'+(i+1)+' / '+parts.length+' 区間';
-     audio=await RichWorldPitch.raise(audio,Number(E('pitchSemitones').value));
+     try{audio=await RichWorldPitch.raise(audio,Number(E('pitchSemitones').value));}
+     catch(error){throw Error('強調語句「'+parts[i].text.slice(0,35)+'」のWORLD加工に失敗：'+String(error.message||error));}
     }
     const buffer=await context.decodeAudioData(await audio.arrayBuffer());
     chunks.push({...parts[i],buffer});
