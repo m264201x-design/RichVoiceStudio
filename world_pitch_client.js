@@ -1,6 +1,7 @@
 // Experimental WORLD pitch service client. This never touches loudness.js or the SSML pitch mode.
 window.RichWorldPitch = (() => {
   const endpoint='http://127.0.0.1:8765';
+  let diagnostics=[];
   async function check() {
     let response;
     try {
@@ -30,9 +31,11 @@ window.RichWorldPitch = (() => {
       const message=(await response.text()).slice(0,350);
       throw Error('WORLD音高加工エラー（HTTP '+response.status+'）：'+message);
     }
+    const measured=Number(response.headers.get('X-RichWorld-Effective-Semitones'));
+    diagnostics.push(Number.isFinite(measured)&&response.headers.has('X-RichWorld-Effective-Semitones')?measured:null);
     const output=await response.blob();
     if(output.size<44)throw Error('WORLDから正常な音声が返りませんでした。');
     return new Blob([output],{type:'audio/wav'});
   }
-  return {check,raise};
+  return {check,raise,reset:()=>{diagnostics=[]},diagnostics:()=>[...diagnostics]};
 })();
