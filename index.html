@@ -356,9 +356,15 @@ function buildSsml(segments,mode){
  let boldCount=0;const parts=[],emphasisNames=[];
  for(const run of runs){
   const baseline=run.bold&&mode==='pitch'?Math.max(0,Math.min(7,Number(E('pitchSemitones').value)||0)):0;
-  const content=run.chunks.map(c=>c.reading
-   ?pronunciationSpeech(c.text,c.reading,baseline)
-   :styledSpeech(markedText(c.text,fullText,c.position),baseline)).join('');
+  const content=run.chunks.map(c=>{
+   // In pitch emphasis only, keep accent differences but set the lowest
+   // accent segment of these two words to the requested emphasis amount.
+   const specialPitchBase=mode==='pitch'&&run.bold&&c.reading&&
+    (c.text==='起算点'||c.text==='債権')?baseline+0.5:baseline;
+   return c.reading
+    ?pronunciationSpeech(c.text,c.reading,specialPitchBase)
+    :styledSpeech(markedText(c.text,fullText,c.position),baseline);
+  }).join('');
   if(run.bold&&run.chunks.some(c=>c.text.trim())){
    const k=boldCount++;
    emphasisNames.push(run.chunks.map(c=>c.text).join('').trim().slice(0,120));
