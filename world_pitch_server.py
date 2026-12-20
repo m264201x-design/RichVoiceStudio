@@ -19,7 +19,7 @@ try:
     import pyworld as pw
 except ImportError as exc:
     print("必要なライブラリがありません。次を実行してください:")
-    print(r' "%LOCALAPPDATA%\\Programs\\Python\\Python313\\python.exe" -m pip install numpy pyworld')
+    print(r' "%LOCALAPPDATA%\\Programs\\Python\\Python313\\python.exe" -m pip install numpy pyworld-prebuilt==0.3.6.post1')
     raise SystemExit(1) from exc
 
 HOST = "127.0.0.1"
