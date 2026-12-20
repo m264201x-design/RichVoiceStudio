@@ -9,7 +9,7 @@ if not exist "%PY%" (
 "%PY%" -c "import numpy,pyworld" >nul 2>&1
 if errorlevel 1 (
   echo Installing PyWORLD and numpy...
-  "%PY%" -m pip install numpy pyworld
+  "%PY%" -m pip install numpy pyworld-prebuilt==0.3.6.post1
   if errorlevel 1 (
     echo Failed to install dependencies.
     pause
