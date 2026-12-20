@@ -32,7 +32,7 @@ ALLOWED_ORIGINS = {
 }
 
 
-def transform(wav_bytes: bytes, semitones: float) -> bytes:
+def transform(wav_bytes: bytes, semitones: float) -> tuple[bytes, float]:
     if not (0 <= semitones <= 7) or not math.isfinite(semitones):
         raise ValueError("音高変化は0〜7半音で設定してください。")
     with wave.open(io.BytesIO(wav_bytes), "rb") as audio:
@@ -87,7 +87,23 @@ def transform(wav_bytes: bytes, semitones: float) -> bytes:
         wav.setframerate(rate)
         pcm = np.round(np.clip(result, -1.0, 32767 / 32768) * 32768.0).astype("<i2")
         wav.writeframes(pcm.tobytes())
-    return output.getvalue()
+    # Measure realized F0 in the actual output; do not rely on requested shift alone.
+    measured_shift = float("nan")
+    try:
+        out_f0, out_t = pw.dio(result, rate, frame_period=5.0)
+        out_f0 = pw.stonemask(result, out_f0, out_t, rate)
+        common = min(len(f0), len(out_f0))
+        edge = min(4, common // 8)
+        valid = (f0[:common] > 0) & (out_f0[:common] > 0)
+        if edge:
+            valid[:edge] = False
+            valid[-edge:] = False
+        if np.count_nonzero(valid) >= 3:
+            ratios = out_f0[:common][valid] / f0[:common][valid]
+            measured_shift = float(np.median(12.0 * np.log2(ratios)))
+    except Exception as exc:
+        print("F0 verification unavailable:", repr(exc), file=sys.stderr)
+    return output.getvalue(), measured_shift
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,6 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Expose-Headers", "X-RichWorld-Effective-Semitones")
             self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
@@ -135,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
             wav_data = self.rfile.read(length)
             if len(wav_data) != length:
                 raise ValueError("WAVを完全に受信できませんでした。")
-            output = transform(wav_data, semitones)
+            output, measured_shift = transform(wav_data, semitones)
         except (ValueError, wave.Error, OSError) as exc:
             body = str(exc).encode("utf-8", "replace")
             self.send_response(422)
@@ -155,6 +172,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
+        if math.isfinite(measured_shift):
+            self.send_header("X-RichWorld-Effective-Semitones", f"{measured_shift:.3f}")
         self.send_header("Content-Length", str(len(output)))
         self.end_headers()
         self.wfile.write(output)
