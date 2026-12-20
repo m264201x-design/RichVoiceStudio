@@ -24,7 +24,7 @@
 <section class="card"><h2>プロジェクトの保存・読み込み</h2><p>原稿、太字、読み方指定、音声合成の設定、強調箇所の時刻をJSONファイルに保存します。APIキーとWAV音声そのものは保存しません。必要な音声は別途WAVで保存してください。</p><button type="button" class="primary" id="projectSave">プロジェクトを保存（JSON）</button><button type="button" id="projectOpen">プロジェクトを読み込む</button><input type="file" id="projectInput" accept=".json,application/json" hidden><span id="projectStatus" role="status" style="font-size:13px"></span></section>
 <section class="card" style="padding:0"><details id="azureSettings" style="padding:22px"><summary style="cursor:pointer;font-size:18px;font-weight:700">02 Azure Speech</summary><div style="padding-top:12px"><p>APIキーは必要に応じて、このブラウザに保存できます。共有端末では保存しないでください。GitHubには保存しません。</p>
 <div class="grid"><div><label>APIキー</label><input id="api" type="password" autocomplete="off"><label><input id="reveal" type="checkbox"> キーを表示</label><label style="font-weight:400"><input id="azureRemember" type="checkbox"> このブラウザにキーを保存</label><button type="button" id="azureForget">保存したキーを削除</button></div><div><label>リージョン</label><input id="region" value="japaneast" placeholder="japaneast"><label>音声名</label><input id="voice" value="ja-JP-NanamiNeural"></div></div>
-<label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button><button type="button" class="mode-button" data-mode="none_no_gap" aria-pressed="false">強調なし（空白なし）</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調</option><option value="none">強調なし</option><option value="none_no_gap">強調なし（空白なし）</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
+<label>強調条件</label><div class="mode-buttons" role="group" aria-label="強調条件"><button type="button" class="mode-button active" data-mode="volume" aria-pressed="true">ラウドネス強調</button><button type="button" class="mode-button" data-mode="pitch" aria-pressed="false">音高強調（SSML）</button><button type="button" class="mode-button" data-mode="pitch_world" aria-pressed="false">音高強調（WORLD・試作）</button><button type="button" class="mode-button" data-mode="none" aria-pressed="false">強調なし</button><button type="button" class="mode-button" data-mode="none_no_gap" aria-pressed="false">強調なし（空白なし）</button></div><select id="mode" aria-label="強調条件" style="display:none"><option value="volume">ラウドネス強調</option><option value="pitch">音高強調（SSML）</option><option value="pitch_world">音高強調（WORLD）</option><option value="none">強調なし</option><option value="none_no_gap">強調なし（空白なし）</option></select><p id="modeDescription">太字部分のラウドネスを加工します。単純な音量指定は使用しません。</p>
 <div id="loudOptions">
 <p><strong>通常部分とのラウドネス差：20 LU（固定）</strong></p>
 <p>予備実験の分割合成方式です。通常部分と太字部分を別々に合成し、各区間を通常−25 LUFS／太字−5 LUFSに調整してから結合します（差20 LU）。強調区間の時刻推定・手動補正は使いません。音割れを防ぐため最後に音声全体を補正する場合があります。測定値はブラウザ独自の近似値です。</p>
@@ -32,7 +32,7 @@
 <div id="relativeOptions" style="display:none"><input id="difference" type="number" value="20" readonly></div>
 <div id="unifiedOptions" style="display:none"><input id="boldTarget" type="number" value="-5"></div>
 </div>
-<div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>Azureの音高変化は声によって不自然になることがあります。</p></div>
+<div id="pitchOptions" style="display:none"><label for="pitchSemitones">太字部分の音高変化（半音）</label><input id="pitchSemitones" type="number" min="0" max="7" value="1.2" step="0.1"><p>SSML版はAzureで音高を指定します。WORLD版は太字を自動抽出し、分割合成後にPyWORLDでF0を加工します。</p></div><div id="worldOptions" style="display:none"><p><strong>WORLD音高強調（試作）</strong>：音量条件と同じように太字区間を自動判定して分割合成します。PCで動くPyWORLD補助プログラムを使用します。ドラッグでの範囲指定は不要です。</p><p>初回は <a href="world_pitch_server.py" download>world_pitch_server.py</a> と <a href="start_world_pitch.bat" download>start_world_pitch.bat</a> を同じフォルダーに保存し、BATファイルを起動してください。生成中はその画面を閉じないでください。初回はライブラリをインストールします。</p><button id="worldCheck" type="button">WORLDの接続を確認</button><span id="worldStatus" role="status"></span></div>
 <div><label for="speechRate">読み上げ速度（倍）</label><input id="speechRate" type="number" min="0.5" max="2" step="0.01" value="0.95"><p>初期値は0.95倍。すべての強調条件に共通です。</p></div>
 <details id="legacyTimingOptions" style="margin-top:12px;display:none"><summary>旧方式の強調区間補正（音量条件では使用しません）</summary><p>開始位置は全強調箇所に＋100msを適用します。終了位置は「援用」の強調箇所から最後まで自動でさらに＋100ms延長します。「援用」より前の終了位置は変更しません。変更後は音声を再生成してください。</p><div class="grid"><div><label for="emphasisStartOffset">開始位置の補正（ミリ秒）</label><input id="emphasisStartOffset" type="number" min="-1000" max="1000" step="10" value="100"></div><div><label for="emphasisEndOffset">終了位置の補正（ミリ秒）</label><input id="emphasisEndOffset" type="number" min="-1000" max="1000" step="10" value="0"></div></div><p>初期値は全箇所の開始＋100ms・終了0msです。これとは別に「援用」以降の終了位置だけ＋100msを自動適用します。入力欄の補正値は全箇所に適用されます。</p></details>
 
@@ -49,10 +49,10 @@
 <div><label>合成音声</label><input id="synthFile" type="file" accept="audio/*"><audio id="synth" controls></audio><canvas id="synthWave" width="650" height="110"></canvas><div id="synthTime">00:00</div><button id="synthBack">-10秒</button><button id="synthReset">最初へ</button><label for="wavFilename">WAVファイル名</label><input id="wavFilename" type="text" value="RichVoiceStudio_ラウドネス" maxlength="150" placeholder="保存するファイル名（拡張子不要）"><button type="button" class="primary" id="downloadWav" disabled>WAVをダウンロード</button><p id="wavNotice" role="status">合成音声を生成すると保存できます。</p></div></div></section>
 <section class="card"><h2>04 強調箇所の時刻を記録</h2><p>分割合成の音量条件では、実際に結合した音声の強調区間を自動記録します。旧方式で作成した音声の時刻は手動修正・再加工できますが、分割合成の音量条件では不要です。</p><label>強調箇所の名前</label><input id="phrase" placeholder=""><button class="primary" id="add">追加</button><button id="export">CSV保存</button><button id="reprocessLoudness" type="button" disabled>修正した時刻で再加工</button><span id="reprocessNotice" role="status" style="font-size:13px"></span><div class="scroller"><table><thead><tr><th>箇所</th><th>肉声</th><th>合成音声</th><th>時刻差</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
-<script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script>
+<script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script><script src="loudness.js"></script><script src="world_pitch_client.js"></script><script>
 const E=id=>document.getElementById(id), marks=[],audioData={};
 let generatedWav=null,originalSynthWav=null;
-const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',none:'RichVoiceStudio_強調なし',none_no_gap:'RichVoiceStudio_強調なし_空白なし'};
+const wavNames={volume:'RichVoiceStudio_ラウドネス',pitch:'RichVoiceStudio_音高',pitch_world:'RichVoiceStudio_音高_WORLD',none:'RichVoiceStudio_強調なし',none_no_gap:'RichVoiceStudio_強調なし_空白なし'};
 function setGeneratedWav(blob,mode){
  generatedWav=blob;
  E('downloadWav').disabled=!blob;
@@ -379,9 +379,10 @@ function buildSsml(segments,mode){
 function refreshMode(){
  const mode=E('mode').value;
  E('loudOptions').style.display=mode==='volume'?'block':'none';
- E('pitchOptions').style.display=mode==='pitch'?'block':'none';
- E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='none_no_gap')?'none':'block';
- E('modeDescription').textContent=mode==='volume'?'分割合成で通常部分と太字部分を20 LU差に加工します。句点や改行の自然な間は残し、強調語句の区切りだけ余分な無音を調整します。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
+ E('pitchOptions').style.display=(mode==='pitch'||mode==='pitch_world')?'block':'none';
+ E('worldOptions').style.display=mode==='pitch_world'?'block':'none';
+ E('legacyTimingOptions').style.display=(mode==='volume'||mode==='pitch'||mode==='pitch_world'||mode==='none_no_gap')?'none':'block';
+ E('modeDescription').textContent=mode==='volume'?'分割合成で通常部分と太字部分を20 LU差に加工します。句点や改行の自然な間は残し、強調語句の区切りだけ余分な無音を調整します。':mode==='pitch_world'?'太字区間を自動判定して分割合成し、WORLDでF0のみを変更します。音量強調は行わず、強調境界は音量条件と同じ10msです。PyWORLD補助プログラムが必要です。':mode==='pitch'?'文章全体をAzureのSSMLで一括合成し、太字区間のみ音高を変更します。強調語句の前後には5msの間を入れます。':mode==='none_no_gap'?'太字前後の追加の間をなくし、本文を続けて合成します。「。」などの文末の間は残します。':'太字部分も通常どおり読み上げ、音量・音高の強調は行いません。';
  document.querySelectorAll('.mode-button').forEach(button=>{
   const active=button.dataset.mode===mode;
   button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -390,6 +391,11 @@ function refreshMode(){
 document.querySelectorAll('.mode-button').forEach(button=>button.addEventListener('click',()=>{E('mode').value=button.dataset.mode;refreshMode()}));
 E('mode').onchange=refreshMode;
 refreshMode();
+E('worldCheck').onclick=async()=>{
+ E('worldStatus').textContent='接続確認中…';
+ try{await RichWorldPitch.check();E('worldStatus').textContent='接続OK（PyWORLD）';}
+ catch(error){E('worldStatus').textContent=String(error.message||error)}
+};
 E('strategy').onchange=()=>{
  E('relativeOptions').style.display=E('strategy').value==='relative'?'block':'none';
  E('unifiedOptions').style.display=E('strategy').value==='unified'?'block':'none';
