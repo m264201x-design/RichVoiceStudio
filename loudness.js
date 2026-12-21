@@ -273,7 +273,7 @@ window.RichLoudness = (() => {
       // Add an explicit pause only after the manuscript's three identified sentence endings.
       // Keep Azure's natural silence as well; all other sentence boundaries remain unchanged.
       const targetedSentencePause=!!sentenceBoundary&&Array.isArray(options.sentencePauseAfter)&&
-        options.sentencePauseAfter.some(phrase=>previous.text.endsWith(phrase));
+        options.sentencePauseAfter.some(phrase=>previous.text.trimEnd().endsWith(phrase));
       if(previous)total+=targetedSentencePause?sentencePauseSamples:
         (sentenceBoundary?(keepNaturalSentencePauses?0:sentencePauseSamples):(insertPause?pauseSamples:0));
       processed.push({text:chunk.text,bold:chunk.bold,data:signal,gain,start:total/rate,end:(total+signal.length)/rate,insertPause});
