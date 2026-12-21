@@ -566,7 +566,6 @@ async function synthesizeSplitCondition(segments,mode){
   const result=RichLoudness.processSplitChunks(chunks,{
    pauseMs:mode==='pitch'?5:10,
    sentencePauseMs:100,
-   sentencePauseAfter:['もう一つ、民法百五十二条の承認があります。','期間を数え直します。','まだ時効は完成していません。'],
    keepNaturalSentencePauses:true,
    normalizeLoudness:mode!=='pitch_world',
    equalizeAllToNormal:mode==='pitch',
