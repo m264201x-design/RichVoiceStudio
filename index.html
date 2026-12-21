@@ -424,34 +424,9 @@ function buildPreliminaryChunks(segments,mode='volume'){
   if(previous&&previous.bold===token.bold)previous.tokens.push(token);
   else runs.push({bold:token.bold,tokens:[token]});
  }
- // Split every sentence-ending punctuation mark into its own chunk.
- // The punctuation remains attached to the preceding spoken text so the joiner
- // can preserve Azure's natural trailing silence at sentence boundaries.
- const separatedRuns=[];
- for(const run of runs){
-  let current=[];
-  for(const token of run.tokens){
-   if(token.reading){
-    current.push(token);
-    continue;
-   }
-   let piece='';
-   for(const ch of token.text){
-    piece+=ch;
-    if(/[。！？!?]/.test(ch)){
-     current.push({...token,text:piece});
-     separatedRuns.push({bold:run.bold,tokens:current});
-     current=[];
-     piece='';
-    }
-   }
-   if(piece)current.push({...token,text:piece});
-  }
-  if(current.length)separatedRuns.push({bold:run.bold,tokens:current});
- }
  // Punctuation and whitespace-only runs should not be synthesized alone.
  const prepared=[];
- for(const run of separatedRuns){
+ for(const run of runs){
   const txt=run.tokens.map(t=>t.text).join('');
   if(!txt.trim()){
    if(prepared.length)prepared[prepared.length-1].tokens.push(...run.tokens);
