@@ -310,41 +310,6 @@ function pronunciationSpeech(surface,notation,baseline){
  // Reading segments use sub aliases so that Azure knows each segment's pronunciation.
  return segments.map(seg=>styledSpeech('<sub alias="'+escapeXml(seg.text)+'">'+escapeXml(seg.text)+'</sub>',baseline+seg.pitch)).join('');
 }
-const SENTENCE_PAUSE_PHRASES=[
- 'もう一つ、民法百五十二条の承認があります。',
- '期間を数え直します。',
- 'まだ時効は完成していません。'
-];
-function splitAtSentencePausePhrases(items){
- const full=items.map(item=>item.text).join('');
- const cuts=[];
- for(const phrase of SENTENCE_PAUSE_PHRASES){
-  let at=full.indexOf(phrase);
-  while(at>=0){cuts.push(at+phrase.length);at=full.indexOf(phrase,at+phrase.length);}
- }
- cuts.sort((a,b)=>a-b);
- if(!cuts.length)return items;
- const out=[];let cursor=0,cutIndex=0;
- for(const item of items){
-  const length=item.text.length;
-  if(item.reading){
-   const end=cursor+length;
-   out.push({...item,sentencePauseAfter:cuts[cutIndex]===end||Boolean(item.sentencePauseAfter)});
-   while(cuts[cutIndex]===end)cutIndex++;
-   cursor=end;
-   continue;
-  }
-  let local=0;
-  while(cutIndex<cuts.length&&cuts[cutIndex]>cursor&&cuts[cutIndex]<=cursor+length){
-   const end=cuts[cutIndex]-cursor;
-   if(end>local)out.push({...item,text:item.text.slice(local,end),position:(item.position||0)+local,sentencePauseAfter:true});
-   local=end;cutIndex++;
-  }
-  if(local<length)out.push({...item,text:item.text.slice(local),position:(item.position||0)+local,sentencePauseAfter:Boolean(item.sentencePauseAfter)});
-  cursor+=length;
- }
- return out;
-}
 function buildSsml(segments,mode){
  const chars=[];
  for(const seg of segments)for(const ch of seg.text)chars.push({ch,bold:seg.bold});
@@ -364,7 +329,6 @@ function buildSsml(segments,mode){
   else chunks.push({text:ch,bold,position:i});
   i++;
  }
- chunks.splice(0,chunks.length,...splitAtSentencePausePhrases(chunks));
  // A separate no-gap control: concatenate ordinary text across bold boundaries.
  // Keep pronunciation annotations and normal punctuation pauses, but do not
  // insert emphasis-boundary breaks or artificial prosody divisions.
@@ -372,15 +336,12 @@ function buildSsml(segments,mode){
   const combined=[];
   for(const chunk of chunks){
    const prev=combined[combined.length-1];
-   if(prev&&!prev.reading&&!chunk.reading&&!prev.sentencePauseAfter){prev.text+=chunk.text;prev.sentencePauseAfter=Boolean(chunk.sentencePauseAfter);}
+   if(prev&&!prev.reading&&!chunk.reading)prev.text+=chunk.text;
    else combined.push({...chunk});
   }
-  const xmlBody=combined.map(chunk=>{
-   const speech=chunk.reading
-    ?pronunciationSpeech(chunk.text,chunk.reading,0)
-    :styledSpeech(markedText(chunk.text,fullText,chunk.position),0);
-   return speech+(chunk.sentencePauseAfter?'<break time="100ms"/>':'');
-  }).join('');
+  const xmlBody=combined.map(chunk=>chunk.reading
+   ?pronunciationSpeech(chunk.text,chunk.reading,0)
+   :styledSpeech(markedText(chunk.text,fullText,0),0)).join('');
   E('emphasisCount').textContent='強調なし（空白なし）／読み方の指定：'+annotations+'か所';
   return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+xmlBody+'</voice></speak>',count:0,emphasisNames:[]};
  }
@@ -388,7 +349,7 @@ function buildSsml(segments,mode){
  const runs=[];
  for(const chunk of chunks){
   const last=runs[runs.length-1];
-  if(last&&last.bold===chunk.bold&&!last.chunks[last.chunks.length-1].sentencePauseAfter)last.chunks.push(chunk);
+  if(last&&last.bold===chunk.bold)last.chunks.push(chunk);
   else runs.push({bold:chunk.bold,chunks:[chunk]});
  }
  const wPause=mode==='pitch'?5:10;
@@ -409,12 +370,8 @@ function buildSsml(segments,mode){
    emphasisNames.push(run.chunks.map(c=>c.text).join('').trim().slice(0,120));
    if(wPause)parts.push('<break time="'+wPause+'ms"/>');
    parts.push('<bookmark mark="begin_'+k+'"/>'+content+'<bookmark mark="end_'+k+'"/>');
-   if(run.chunks[run.chunks.length-1].sentencePauseAfter)parts.push('<break time="100ms"/>');
-   else if(wPause)parts.push('<break time="'+wPause+'ms"/>');
-  }else{
-   parts.push(content);
-   if(run.chunks[run.chunks.length-1].sentencePauseAfter)parts.push('<break time="100ms"/>');
-  }
+   if(wPause)parts.push('<break time="'+wPause+'ms"/>');
+  }else parts.push(content);
  }
  E('emphasisCount').textContent='太字の強調箇所：'+boldCount+'か所／読み方の指定：'+annotations+'か所／読み方辞書：'+readings.length+'件';
  return {xml:'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="'+escapeXml(E('voice').value)+'">'+parts.join('')+'</voice></speak>',count:boldCount,emphasisNames};
