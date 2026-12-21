@@ -424,9 +424,49 @@ function buildPreliminaryChunks(segments,mode='volume'){
   if(previous&&previous.bold===token.bold)previous.tokens.push(token);
   else runs.push({bold:token.bold,tokens:[token]});
  }
+ // Split only at the three sentence endings that need a little more breathing room.
+ // This preserves the manuscript text and lets the joiner add 100ms after each full stop.
+ const sentencePausePhrases=[
+  'もう一つ、民法百五十二条の承認があります。',
+  '期間を数え直します。',
+  'まだ時効は完成していません。'
+ ];
+ const separatedRuns=[];
+ for(const run of runs){
+  const runText=run.tokens.map(t=>t.text).join('');
+  const cuts=[];
+  for(const phrase of sentencePausePhrases){
+   let at=runText.indexOf(phrase);
+   while(at>=0){cuts.push(at+phrase.length);at=runText.indexOf(phrase,at+phrase.length);}
+  }
+  cuts.sort((a,b)=>a-b);
+  if(!cuts.length){separatedRuns.push(run);continue;}
+  let current=[],offset=0,cutIndex=0;
+  for(const token of run.tokens){
+   if(token.reading){
+    current.push(token);offset+=token.text.length;
+    while(cuts[cutIndex]===offset){
+     separatedRuns.push({bold:run.bold,tokens:current});current=[];cutIndex++;
+    }
+   }else{
+    let local=0;
+    while(cutIndex<cuts.length&&cuts[cutIndex]>offset&&cuts[cutIndex]<=offset+token.text.length){
+     const end=cuts[cutIndex]-offset;
+     if(end>local)current.push({...token,text:token.text.slice(local,end)});
+     separatedRuns.push({bold:run.bold,tokens:current});current=[];local=end;cutIndex++;
+    }
+    if(local<token.text.length)current.push({...token,text:token.text.slice(local)});
+    offset+=token.text.length;
+    while(cuts[cutIndex]===offset){
+     separatedRuns.push({bold:run.bold,tokens:current});current=[];cutIndex++;
+    }
+   }
+  }
+  if(current.length)separatedRuns.push({bold:run.bold,tokens:current});
+ }
  // Punctuation and whitespace-only runs should not be synthesized alone.
  const prepared=[];
- for(const run of runs){
+ for(const run of separatedRuns){
   const txt=run.tokens.map(t=>t.text).join('');
   if(!txt.trim()){
    if(prepared.length)prepared[prepared.length-1].tokens.push(...run.tokens);
@@ -498,6 +538,7 @@ async function synthesizeSplitCondition(segments,mode){
   const result=RichLoudness.processSplitChunks(chunks,{
    pauseMs:mode==='pitch'?5:10,
    sentencePauseMs:100,
+   sentencePauseAfter:['もう一つ、民法百五十二条の承認があります。','期間を数え直します。','まだ時効は完成していません。'],
    keepNaturalSentencePauses:true,
    normalizeLoudness:mode!=='pitch_world',
    equalizeAllToNormal:mode==='pitch',
