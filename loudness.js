@@ -270,12 +270,8 @@ window.RichLoudness = (() => {
       // A full-stop pause is independent of the tiny emphasis-boundary gap.
       // Avoid adding both pauses at the same boundary.
       const insertPause=!!previous&&(chunk.bold||previous.bold);
-      // Add an explicit pause only after the manuscript's three identified sentence endings.
-      // Keep Azure's natural silence as well; all other sentence boundaries remain unchanged.
-      const targetedSentencePause=!!sentenceBoundary&&Array.isArray(options.sentencePauseAfter)&&
-        options.sentencePauseAfter.some(phrase=>previous.text.trimEnd().endsWith(phrase));
-      if(previous)total+=targetedSentencePause?sentencePauseSamples:
-        (sentenceBoundary?(keepNaturalSentencePauses?0:sentencePauseSamples):(insertPause?pauseSamples:0));
+      // Keep Azure's natural sentence-final silence; trim only ordinary split-boundary silence.
+      if(previous)total+=sentenceBoundary?(keepNaturalSentencePauses?0:sentencePauseSamples):(insertPause?pauseSamples:0);
       processed.push({text:chunk.text,bold:chunk.bold,data:signal,gain,start:total/rate,end:(total+signal.length)/rate,insertPause});
       total+=signal.length;
     }
