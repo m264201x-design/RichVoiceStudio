@@ -270,7 +270,9 @@ window.RichLoudness = (() => {
       // A full-stop pause is independent of the tiny emphasis-boundary gap.
       // Avoid adding both pauses at the same boundary.
       const insertPause=!!previous&&(chunk.bold||previous.bold);
-      if(previous)total+=sentenceBoundary?(keepNaturalSentencePauses?0:sentencePauseSamples):(insertPause?pauseSamples:0);
+      // Keep Azure's natural sentence-final silence, then add the configured explicit pause.
+      // This makes pauses after full stops audible even when Azure's trailing silence is short.
+      if(previous)total+=sentenceBoundary?sentencePauseSamples:(insertPause?pauseSamples:0);
       processed.push({text:chunk.text,bold:chunk.bold,data:signal,gain,start:total/rate,end:(total+signal.length)/rate,insertPause});
       total+=signal.length;
     }
