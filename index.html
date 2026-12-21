@@ -415,8 +415,11 @@ function buildPreliminaryChunks(segments,mode='volume'){
   }
   const {ch,bold}=chars[i++];
   const previous=tokens[tokens.length-1];
-  if(previous&&!previous.reading&&previous.bold===bold)previous.text+=ch;
-  else tokens.push({text:ch,bold});
+  // Attach sentence-ending punctuation to the preceding chunk even when
+  // the punctuation character itself has different bold formatting.
+  const tokenBold=/[。！？!?]/.test(ch)&&previous?previous.bold:bold;
+  if(previous&&!previous.reading&&previous.bold===tokenBold)previous.text+=ch;
+  else tokens.push({text:ch,bold:tokenBold});
  }
  const runs=[];
  for(const token of tokens){
